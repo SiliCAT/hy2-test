@@ -42,4 +42,4 @@ bash scripts/p07-external-tap-deliver.sh REMOTE:INSTANCE \
     2>&1 | tee /tmp/hy2-p07-external-tap.log
 ```
 
-交付脚本固定 ZIP/二进制 SHA256，记录 Adapter/runner 源码 hash，容器再验证 HY2 及 Adapter；仅临时目录。运行结束销毁进程、namespace、证书、认证和临时交付文件。首轮 2037ae9 实机 X01 PASS、X02 FAIL，见 [初始化时序故障记录](../results/P07/external-tap-startup-v0.1.md)。当前修订增加本地 activation barrier，待目标 Incus 回归；不改变 HY2、帧格式或用例数量。若通过，继续定向验收保活跨越 idle timeout、明确中断/恢复行为，再决定是否需要 Core API；不启动性能优化。
+交付脚本固定 ZIP/二进制 SHA256，记录 Adapter/runner 源码 hash，容器再验证 HY2 及 Adapter；仅临时目录。运行结束销毁进程、namespace、证书、认证和临时交付文件。首轮 2037ae9 实机 X01 PASS、X02 FAIL，见 [初始化时序故障记录](../results/P07/external-tap-startup-v0.1.md)。第二轮 d4c2673 实机 8/8 PASS，见 [功能验收记录](../results/P07/external-tap-functional-v0.1.md)。冻结 Adapter 与原功能 runner；用户确认先验证现有能力，再根据缺口修订。下一步 [生命周期专项](p07-external-tap-lifecycle.md)，不启动性能优化。

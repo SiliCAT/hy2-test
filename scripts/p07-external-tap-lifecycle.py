@@ -1,0 +1,521 @@
+#!/usr/bin/env python3
+"""P07-L: isolated lifecycle cases against the frozen external TAP adapter."""
+import hashlib
+import json
+import os
+import pathlib
+import secrets
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+if len(sys.argv) != 5 or os.geteuid() != 0 or sys.argv[4] not in ("L01", "L02.01", "L02.02"):
+    raise SystemExit("Usage (container root): p07-external-tap-lifecycle.py HYSTERIA ADAPTER ADAPTER_SHA256 CASE")
+case_id = sys.argv[4]
+FROZEN_ADAPTER = "77f5edea27d39a9bcafc7117e91151ae87d165179600e82e9c4a081bdfcd440b"
+if sys.argv[3] != FROZEN_ADAPTER:
+    raise SystemExit("Adapter is not the P07-X accepted baseline")
+hy, adapter = (pathlib.Path(x).resolve() for x in sys.argv[1:3])
+for p, expected in ((hy, "eb4d9a6a29a04a6c6324d7e557db37f8b59a1d634df8afedf7e2ce4e2d8e587c"),
+                    (adapter, sys.argv[3])):
+    actual = hashlib.sha256(p.read_bytes()).hexdigest()
+    if actual != expected:
+        raise SystemExit("SHA256 mismatch: " + str(p))
+    print(p.name, "SHA256", actual, flush=True)
+
+namespaces, children = [], []
+auth = secrets.token_hex(24)
+
+def interrupt(signum, frame):
+    raise SystemExit(128 + signum)
+
+signal.signal(signal.SIGTERM, interrupt)
+signal.signal(signal.SIGINT, interrupt)
+
+def run(args, **kw):
+    return subprocess.run(list(map(str,args)), check=True, timeout=15, **kw)
+
+def nsargs(ns, *args):
+    return ["nsenter", "--net=/run/netns/" + ns, "--", *map(str,args)]
+
+def nip(ns,*args):
+    run(nsargs(ns,"ip",*args))
+
+def new_ns(role):
+    ns = "dtq-tap-" + role + "-" + uuid.uuid4().hex[:10]
+    run(["ip","netns","add",ns])
+    namespaces.append(ns)
+    # Only within the newly created network namespace. Suppress IPv6 DAD/MLD
+    # so an idle-window test cannot be maintained by background L2 traffic.
+    run(nsargs(ns,"sysctl","-w","net.ipv6.conf.all.disable_ipv6=1",
+               "net.ipv6.conf.default.disable_ipv6=1"))
+    nip(ns,"link","set","lo","up")
+    return ns
+
+def output(path):
+    return path.read_text(errors="replace").replace(auth,"[ephemeral auth redacted]")
+
+def start(ns,root,label,*args):
+    out,err=root/(label+".out"),root/(label+".err")
+    with out.open("w") as o,err.open("w") as e:
+        p=subprocess.Popen(nsargs(ns,*args),stdout=o,stderr=e)
+    item=(p,out,err)
+    children.append(item)
+    return item
+
+def ready(item,marker,seconds=8):
+    p,o,e=item
+    deadline=time.monotonic()+seconds
+    while time.monotonic()<deadline:
+        if p.poll() is not None:
+            break
+        if marker in output(o)+output(e):
+            return
+        time.sleep(.02)
+    raise RuntimeError("not ready: "+o.name+" / "+marker)
+
+def finish(item):
+    if item[0].wait(timeout=12)!=0:
+        raise RuntimeError("test process failed: "+item[1].name)
+
+def stop(item):
+    p=item[0]
+    if p.poll() is None:
+        p.terminate()
+        try:
+            p.wait(timeout=4)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+    else:
+        p.wait()
+
+def dump(item):
+    p,o,e=item
+    print("----",o.name,"exit",p.returncode,flush=True)
+    print(output(o),end="",flush=True)
+    print(output(e),end="",flush=True)
+
+def query(ns,*args):
+    return json.loads(subprocess.check_output(nsargs(ns,"ip","-j",*args),timeout=10))
+
+def show(ns):
+    for args in (("link","show"),("addr","show"),("route","show"),("-6","route","show")):
+        rows=query(ns,*args)
+        print(ns,*args,json.dumps(rows),flush=True)
+        if "route" in args and any(r.get("dst")=="default" for r in rows):
+            raise RuntimeError("unexpected default route")
+
+def attach(edge,host,mac,addr):
+    nip(edge,"link","add","br0","type","bridge","stp_state","0")
+    nip(edge,"link","add","brp","type","veth","peer","name","hostp")
+    nip(edge,"link","set","hostp","netns",host)
+    nip(host,"link","set","hostp","name","eth0")
+    nip(host,"link","set","eth0","address",mac)
+    nip(host,"link","set","eth0","mtu","1500","up")
+    nip(host,"addr","add",addr,"dev","eth0")
+    for dev in ("brp","tap0"):
+        nip(edge,"link","set",dev,"mtu","1500")
+        nip(edge,"link","set",dev,"master","br0")
+        nip(edge,"link","set",dev,"up")
+    nip(edge,"link","set","br0","up")
+    ports=query(edge,"link","show","master","br0")
+    if {p["ifname"] for p in ports}!={"brp","tap0"}:
+        raise RuntimeError("unexpected bridge ports")
+
+RAW = """
+import socket,sys,time
+mode,mac,fill=sys.argv[1:]
+frame=bytes.fromhex("ffffffffffff"+mac.replace(":","")+"88b5")+bytes([int(fill)])*1500
+with socket.socket(socket.AF_PACKET,socket.SOCK_RAW,socket.htons(0x88b5)) as s:
+    s.bind(("eth0",0x88b5))
+    s.settimeout(5)
+    if mode=="send":
+        if s.send(frame)!=len(frame): raise RuntimeError("short raw send")
+        print("RAW TX 1514",flush=True)
+    else:
+        print("RAW READY",flush=True)
+        deadline=time.monotonic()+5
+        while time.monotonic()<deadline:
+            s.settimeout(max(.01,deadline-time.monotonic()))
+            data=s.recv(65535)
+            if data==frame:
+                print("RAW RX 1514 exact PASS",flush=True)
+                break
+            if data[6:14]==frame[6:14]:
+                raise RuntimeError("matching raw frame altered")
+        else:
+            raise RuntimeError("expected raw frame missing")
+"""
+def raw_case(root,src,dst,mac,fill,label):
+    r=start(dst,root,label+"-rx",sys.executable,"-c",RAW,"recv",mac,fill)
+    ready(r,"RAW READY",2)
+    s=start(src,root,label+"-tx",sys.executable,"-c",RAW,"send",mac,fill)
+    finish(s)
+    finish(r)
+    if "RAW RX 1514 exact PASS" not in output(r[1]):
+        raise RuntimeError("raw receipt not verified")
+    print(label+": PASS",flush=True)
+
+
+# Read-only packet observation in Edge A: Linux AF_PACKET SOCK_DGRAM
+# supplies the IPv4 header without the link header. Ignore outgoing copies
+# of loopback packets and count only the local UDP forwarding socket pair.
+MONITOR = """
+import json,signal,socket,struct,time
+running=True
+def stop(*args):
+    global running
+    running=False
+signal.signal(signal.SIGTERM,stop)
+signal.signal(signal.SIGINT,stop)
+with socket.socket(socket.AF_PACKET,socket.SOCK_DGRAM,socket.htons(0x0800)) as s:
+    s.bind(("lo",0x0800))
+    s.settimeout(.25)
+    print(json.dumps({"event":"MONITOR_READY"}),flush=True)
+    while running:
+        try:
+            data,addr=s.recvfrom(65535)
+        except socket.timeout:
+            continue
+        if addr[2]==4 or len(data)<28 or data[0]>>4!=4 or data[9]!=17:
+            continue
+        ihl=(data[0]&15)*4
+        if ihl<20 or len(data)<ihl+8:
+            continue
+        if data[12:16]!=socket.inet_aton("127.0.0.1") or data[16:20]!=socket.inet_aton("127.0.0.1"):
+            continue
+        sp,dp,length,_=struct.unpack_from("!HHHH",data,ihl)
+        if (sp,dp) not in ((19001,19002),(19002,19001)):
+            continue
+        if length<8 or len(data)<ihl+length:
+            raise RuntimeError("short observed UDP datagram")
+        payload=data[ihl+8:ihl+length]
+        event="HELLO" if (sp,dp)==(19001,19002) and payload==b"DTQTAP01" else (
+            "ACK" if (sp,dp)==(19002,19001) and payload==b"DTQACK01" else "DATA")
+        print(json.dumps({"event":event,"mono":time.monotonic(),"source":sp,
+                          "destination":dp,"bytes":len(payload)}),flush=True)
+"""
+
+def rows(item):
+    # Concurrent writer may still be completing its last line.
+    data=output(item[1])
+    return [json.loads(line) for line in data.splitlines(keepends=True)
+            if line.endswith("\n") and line.lstrip().startswith("{")]
+
+def events(item,key,value):
+    return [x for x in rows(item) if x.get(key)==value]
+
+def observe(monitor,kind):
+    return events(monitor,"event",kind)
+
+def wait_for(predicate,seconds,label):
+    deadline=time.monotonic()+seconds
+    while time.monotonic()<deadline:
+        if predicate():
+            return
+        time.sleep(.05)
+    raise RuntimeError("condition not met: "+label)
+
+def require_live(*items):
+    if any(x[0].poll() is not None for x in items):
+        raise RuntimeError("unexpected process exit")
+
+def tap_ids(left,right):
+    ids=[]
+    for ns in (left,right):
+        link=query(ns,"link","show","dev","tap0")[0]
+        if link["mtu"]!=1500 or not {"UP","LOWER_UP"}.issubset(link["flags"]):
+            raise RuntimeError("TAP not UP")
+        ids.append(link["ifindex"])
+    return ids
+
+def no_taps(left,right):
+    for ns in (left,right):
+        if any(x["ifname"]=="tap0" for x in query(ns,"link","show")):
+            raise RuntimeError("nonpersistent TAP remains")
+
+def same_quic(server,client):
+    if len(events(server,"msg","client connected"))!=1 or len(events(client,"msg","connected to server"))!=1:
+        raise RuntimeError("QUIC reconnected unexpectedly")
+    if events(server,"msg","client disconnected"):
+        raise RuntimeError("QUIC disconnected during case")
+
+def requests(server):
+    return events(server,"msg","UDP request")
+
+def closed(server):
+    return events(server,"msg","UDP closed")
+
+def single_session(server,client):
+    same_quic(server,client)
+    if len(requests(server))!=1 or closed(server):
+        raise RuntimeError("expected one open UDP session")
+    if len(events(client,"msg","UDP forwarding connect"))!=1 or events(client,"msg","UDP forwarding closed"):
+        raise RuntimeError("unexpected client session lifecycle")
+
+def ping_both(host_a,host_b):
+    for ns,addr in ((host_a,"10.201.0.2"),(host_b,"10.201.0.1")):
+        run(nsargs(ns,"ping","-I","eth0","-c","2","-W","2","-M","do","-s","1472",addr))
+
+def raw_pair(root,host_a,host_b,label):
+    # B initiates the first post-idle/recovery application frame.
+    raw_case(root,host_b,host_a,"02:00:00:00:01:02",165,label+"-B-to-A")
+    raw_case(root,host_a,host_b,"02:00:00:00:01:01",90,label+"-A-to-B")
+
+paused=[]
+def resume(item):
+    p=item[0]
+    if p.poll() is None:
+        p.send_signal(signal.SIGCONT)
+    if item in paused:
+        paused.remove(item)
+
+def pause(item):
+    p=item[0]
+    require_live(item)
+    # Register before sending SIGSTOP so failure cleanup can resume it.
+    paused.append(item)
+    p.send_signal(signal.SIGSTOP)
+    def stopped():
+        if p.poll() is not None:
+            raise RuntimeError("process exited while being paused")
+        line=next(x for x in pathlib.Path(f"/proc/{p.pid}/status").read_text().splitlines()
+                  if x.startswith("State:"))
+        return line.split()[1] in ("T","t")
+    wait_for(stopped,2,"SIGSTOP process state")
+    print("SIGSTOP confirmed",p.pid,flush=True)
+
+def idle_window(monitor,seconds):
+    start_at=time.monotonic()
+    print("Idle observation begin",start_at,"seconds",seconds,flush=True)
+    time.sleep(seconds)
+    end_at=time.monotonic()
+    require_live(monitor)
+    selected=[x for x in rows(monitor) if start_at<=x.get("mono",-1)<=end_at]
+    c={k:sum(x.get("event")==k for x in selected) for k in ("HELLO","ACK","DATA")}
+    print("Idle observation",json.dumps({"elapsed":end_at-start_at,**c}),flush=True)
+    if c["DATA"]:
+        raise RuntimeError("idle window contains ordinary data; cannot isolate heartbeat")
+    return c
+
+def adapter_summary(item,expected_exit,require_timeout=False):
+    p,o,e=item
+    matches=events(item,"event","SUMMARY")
+    if len(matches)!=1 or p.returncode!=expected_exit:
+        raise RuntimeError("unexpected adapter exit/summary")
+    s=matches[0]
+    if s["invalid"] or s["unready_drop"] or not s["hello"] or not s["ack"]:
+        raise RuntimeError("invalid or unready traffic")
+    if require_timeout and "RuntimeError: control timeout" not in output(e):
+        raise RuntimeError("missing expected control-timeout reason")
+    print("Adapter assertion",json.dumps(s),flush=True)
+    return s
+
+rc=0
+try:
+    with tempfile.TemporaryDirectory(prefix="dtq-lifecycle.",dir="/tmp") as tmp:
+        root=pathlib.Path(tmp)
+        try:
+            cert,key=root/"cert.pem",root/"key.pem"
+            run(["openssl","req","-x509","-newkey","rsa:2048","-nodes",
+                 "-keyout",key,"-out",cert,"-days","1","-subj","/CN=dtq.invalid",
+                 "-addext","subjectAltName=DNS:dtq.invalid",
+                 "-addext","basicConstraints=critical,CA:TRUE"],
+                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            key.chmod(0o600)
+            left,right,host_a,host_b=(new_ns(x) for x in ("a","b","ha","hb"))
+            nip(left,"link","add","veth-a","type","veth","peer","name","veth-b")
+            nip(left,"link","set","veth-b","netns",right)
+            for ns,dev,addr in ((left,"veth-a","10.200.0.1/24"),
+                                (right,"veth-b","10.200.0.2/24")):
+                nip(ns,"link","set",dev,"mtu","1500","up")
+                nip(ns,"addr","add",addr,"dev",dev)
+            for ns,dev in ((left,"veth-a"),(right,"veth-b")):
+                link=query(ns,"link","show","dev",dev)[0]
+                if "LOWER_UP" not in link["flags"] or link["mtu"]!=1500:
+                    raise RuntimeError("underlay link not ready")
+            idle = "12s" if case_id == "L02.02" else "60s"
+            print("CASE",case_id,"HY2 idle timeout",idle,"adapter heartbeat 10s / timeout 30s",flush=True)
+            cfg={
+              "server":{"listen":"10.200.0.2:19000","tls":{"cert":str(cert),"key":str(key)},
+                        "auth":{"type":"password","password":auth},"disableUDP":False,"udpIdleTimeout":idle},
+              "client":{"server":"10.200.0.2:19000","auth":auth,
+                        "tls":{"sni":"dtq.invalid","ca":str(cert),"insecure":False},"lazy":False,
+                        "udpForwarding":[{"listen":"127.0.0.1:19002","remote":"127.0.0.1:19003","timeout":idle}]}
+            }
+            for role,c in cfg.items():
+                p=root/(role+".yaml")
+                p.write_text(json.dumps(c))
+                p.chmod(0o600)
+            server=start(right,root,"hy-server",hy,"server","-c",root/"server.yaml",
+                         "--disable-update-check","--log-format","json","--log-level","debug")
+            ready(server,"server up and running")
+            client=start(left,root,"hy-client",hy,"client","-c",root/"client.yaml",
+                         "--disable-update-check","--log-format","json","--log-level","debug")
+            ready(client,"UDP forwarding listening")
+            monitor=start(left,root,"control-monitor",sys.executable,"-c",MONITOR)
+            ready(monitor,'"event": "MONITOR_READY"')
+            activation = root / "data.enabled"
+            b=start(right,root,"adapter-b",sys.executable,adapter,"server",
+                    "--activate-file",activation)
+            ready(b,'"event": "TAP_CREATED"')
+            a=start(left,root,"adapter-a",sys.executable,adapter,"client",
+                    "--activate-file",activation)
+            ready(a,'"event": "READY"')
+            ready(b,'"event": "READY"')
+            print("P07-X01 Session HELLO/ACK: PASS",flush=True)
+            attach(left,host_a,"02:00:00:00:01:01","10.201.0.1/24")
+            attach(right,host_b,"02:00:00:00:01:02","10.201.0.2/24")
+            for ns in (left,right,host_a,host_b):
+                show(ns)
+            # Both adapters must still own their TAP descriptors. Check both
+            # local links before allowing either side to read a queued frame.
+            for ns,item in ((left,a),(right,b)):
+                if item[0].poll() is not None:
+                    raise RuntimeError("adapter exited before activation")
+                tap=query(ns,"link","show","dev","tap0")[0]
+                if tap["mtu"]!=1500 or not {"UP","LOWER_UP"}.issubset(tap["flags"]):
+                    raise RuntimeError("TAP link not ready")
+            activation.touch(exist_ok=False)
+            ready(a,'"event": "DATA_ENABLED"')
+            ready(b,'"event": "DATA_ENABLED"')
+            print("Both TAP links UP; data plane activation: PASS",flush=True)
+            print("P07-X02 TAP/bridge topology: PASS",flush=True)
+
+            initial_ids=tap_ids(left,right)
+            print("Initial TAP ifindex",initial_ids,flush=True)
+            require_live(a,b,client,server,monitor)
+            wait_for(lambda: bool(observe(monitor,"HELLO") and observe(monitor,"ACK")),3,"initial observed HELLO/ACK")
+            single_session(server,client)
+            raw_pair(root,host_a,host_b,"baseline")
+            require_live(a,b,client,server,monitor)
+            single_session(server,client)
+            if case_id=="L01":
+                c=idle_window(monitor,75)
+                if c["HELLO"]<7 or c["ACK"]<7:
+                    raise RuntimeError("insufficient periodic control exchanges")
+                require_live(a,b,client,server,monitor)
+                single_session(server,client)
+                if tap_ids(left,right)!=initial_ids:
+                    raise RuntimeError("TAP changed during idle")
+                raw_pair(root,host_a,host_b,"post-idle")
+                ping_both(host_a,host_b)
+                single_session(server,client)
+                for item in (a,b):
+                    stop(item)
+                    s=adapter_summary(item,0)
+                    if min(s["hello"],s["ack"])<8 or s["peer_changes"]!=0:
+                        raise RuntimeError("heartbeat/peer assertion")
+                no_taps(left,right)
+                print("L01 PASS: 75s no data, periodic control, same session, bidirectional L2 restored",flush=True)
+            elif case_id=="L02.01":
+                # Pause only A. B must reach its own control timeout naturally.
+                pause(a)
+                before=len(observe(monitor,"HELLO"))
+                before_ack=len(observe(monitor,"ACK"))
+                start_at=time.monotonic()
+                wait_for(lambda: b[0].poll() is not None,36,"B control timeout")
+                print("B exit after pause",time.monotonic()-start_at,flush=True)
+                adapter_summary(b,1,True)
+                require_live(a,client,server,monitor)
+                if len(observe(monitor,"HELLO"))!=before or len(observe(monitor,"ACK"))!=before_ack:
+                    raise RuntimeError("unexpected control during pause")
+                # Last control on A and B differed slightly; hold until at least
+                # 31s after confirmed pause before resuming A.
+                time.sleep(max(0,31-(time.monotonic()-start_at)))
+                resume(a)
+                a[0].wait(timeout=5)
+                adapter_summary(a,1,True)
+                no_taps(left,right)
+                single_session(server,client)
+                print("L02.01 PASS: both control timeouts, exit 1, TAP removed; HY2 session still open",flush=True)
+            else:
+                # 12s > 10s heartbeat; 15s pause > 12s idle timeout but
+                # < 30s adapter timeout. Preserve TAP descriptors.
+                pause(a)
+                pause(b)
+                t0=time.monotonic()
+                h0=len(observe(monitor,"HELLO"))
+                ack0=len(observe(monitor,"ACK"))
+                data0=len(observe(monitor,"DATA"))
+                time.sleep(15)
+                require_live(a,b,server,client,monitor)
+                same_quic(server,client)
+                old=requests(server)
+                ended=closed(server)
+                if len(old)!=1 or len(ended)!=1 or ended[0]["sessionID"]!=old[0]["sessionID"]:
+                    raise RuntimeError("old server session did not close exactly once")
+                if len(events(client,"msg","UDP forwarding closed"))!=1:
+                    raise RuntimeError("old client session did not close")
+                if (len(observe(monitor,"HELLO")),len(observe(monitor,"ACK")),len(observe(monitor,"DATA")))!=(h0,ack0,data0):
+                    raise RuntimeError("traffic observed while both adapters stopped")
+                if tap_ids(left,right)!=initial_ids:
+                    raise RuntimeError("TAP changed during pause")
+                print("Old HY2 session closed; pause seconds",time.monotonic()-t0,
+                      "session",old[0]["sessionID"],flush=True)
+                resume(b)
+                resume(a)
+                wait_for(lambda: len(observe(monitor,"ACK"))>ack0,8,"new HELLO/ACK")
+                wait_for(lambda: len(requests(server))>=2,2,"new server session")
+                require_live(a,b,client,server,monitor)
+                same_quic(server,client)
+                new=requests(server)
+                if len(new)!=2 or new[1]["sessionID"]==old[0]["sessionID"]:
+                    raise RuntimeError("new distinct UDP session not observed")
+                if len(events(client,"msg","UDP forwarding connect"))!=2 or len(closed(server))!=1:
+                    raise RuntimeError("unexpected session sequence")
+                if tap_ids(left,right)!=initial_ids:
+                    raise RuntimeError("TAP changed after resume")
+                print("Recreated session",old[0]["sessionID"],"->",new[1]["sessionID"],flush=True)
+                raw_pair(root,host_a,host_b,"post-recreate")
+                ping_both(host_a,host_b)
+                require_live(a,b,client,server,monitor)
+                same_quic(server,client)
+                if len(requests(server))!=2 or len(closed(server))!=1:
+                    raise RuntimeError("recreated session not stable during test")
+                for item in (a,b):
+                    stop(item)
+                    s=adapter_summary(item,0)
+                    if min(s["hello"],s["ack"])<2:
+                        raise RuntimeError("fresh control not processed")
+                    if item==a and s["peer_changes"]!=0:
+                        raise RuntimeError("unexpected A peer change")
+                    if item==b and s["peer_changes"]>1:
+                        raise RuntimeError("multiple B peer changes")
+                no_taps(left,right)
+                print("L02.02 PASS: UDP session expired/recreated, same TAP descriptors/processes, L2 recovered",flush=True)
+            require_live(client,server,monitor)
+            for item in (monitor,client,server):
+                stop(item)
+                if item[0].returncode!=0:
+                    raise RuntimeError("service/monitor shutdown failed")
+            print(case_id,"functional assertions complete",flush=True)
+        finally:
+            for item in list(paused):
+                resume(item)
+            for item in reversed(children):
+                stop(item)
+            for item in children:
+                dump(item)
+except BaseException as exc:
+    rc=1
+    print(case_id,"failure:",repr(exc),file=sys.stderr,flush=True)
+finally:
+    for ns in reversed(namespaces):
+        try:
+            pids=subprocess.check_output(["ip","netns","pids",ns],timeout=10).decode().strip()
+            if pids:
+                raise RuntimeError("remaining processes: "+pids)
+            run(["ip","netns","del",ns])
+            if os.path.lexists("/run/netns/"+ns):
+                raise RuntimeError("namespace mount remains")
+            print("Namespace cleanup:",ns,"PASS",flush=True)
+        except Exception as exc:
+            rc=1
+            print("Namespace cleanup:",ns,"FAIL",repr(exc),file=sys.stderr,flush=True)
+    print(case_id,"exit:",rc,flush=True)
+sys.exit(rc)
