@@ -351,12 +351,21 @@ def persistent_snapshot(left,right,label,expected=None,attached=False):
     # Netlink data describes the correct network namespace; do not use sysfs.
     result=[]
     for ns in (left,right):
-        tap=query(ns,"link","show","dev","tap0")[0]
+        links=query(ns,"-details","link","show","dev","tap0")
+        if len(links)!=1 or links[0].get("ifname")!="tap0":
+            raise RuntimeError("Persistent TAP observation unavailable: "+repr(links))
+        tap=links[0]
         br=query(ns,"link","show","dev","br0")[0]
-        tuntap=subprocess.check_output(nsargs(ns,"ip","tuntap","show"),timeout=10).decode()
-        lines=[line for line in tuntap.splitlines() if line.startswith("tap0:")]
-        if len(lines)!=1 or not {"tap","persist"}.issubset(lines[0].split()[1:]):
-            raise RuntimeError("TAP is not persistent: "+tuntap)
+        # ip tuntap show reads sysfs, which can describe a different netns
+        # when nsenter switches only the network namespace.
+        info=tap.get("linkinfo",{})
+        tun=info.get("info_data",{})
+        if "info_kind" not in info or "type" not in tun or type(tun.get("persist")) is not bool:
+            raise RuntimeError("Persistent TAP observation unavailable: "+repr(info))
+        if info["info_kind"]!="tun" or tun["type"]!="tap":
+            raise RuntimeError("Unexpected TAP device type: "+repr(info))
+        if tun["persist"] is not True:
+            raise RuntimeError("TAP is not persistent: "+repr(info))
         if tap["mtu"]!=1500 or tap.get("master")!="br0" or "UP" not in tap["flags"]:
             raise RuntimeError("persistent TAP topology changed")
         if attached and "LOWER_UP" not in tap["flags"]:
@@ -371,7 +380,7 @@ def persistent_snapshot(left,right,label,expected=None,attached=False):
         result.append(stable)
         print("Persistent TAP observation",json.dumps({"stage":label,"ns":ns,
               **stable,"flags":tap["flags"],"operstate":tap["operstate"],
-              "tuntap":lines[0]}),flush=True)
+              "linkinfo":info}),flush=True)
     if expected is not None and result!=expected:
         raise RuntimeError("persistent TAP identity or topology changed: "+label)
     return result

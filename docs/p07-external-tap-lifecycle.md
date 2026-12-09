@@ -51,7 +51,7 @@ bash scripts/p07-external-tap-lifecycle-deliver.sh pve:hy2-test \\
 
 ## L02.03 — Persistent TAP 生命周期解耦
 
-用户确认将 Persistent TAP 作为目标使用模式，Adapter 仅负责接入与适配；保留现有冻结 Python 原型，先验证 TUNSETIFF 接入既有持久 TAP，不增加 attach-only 或 TUNSETPERSIST 代码。原日志 TAP_CREATED 在本实验中代表 fd 已打开，不代表设备由 Adapter 创建。系统通过 ip tuntap add 在两个 Edge namespace 创建持久设备，先完成 MTU1500/Bridge/veth，再启动 Adapter。以 ip tuntap show 的 persist 标记及 netlink 快照确认身份，跨阶段比较 TAP ifindex/MAC/MTU/master、br0 ifindex/MAC 和端口 ifindex。Carrier/operstate 如实记录（接入时要求 UP/LOWER_UP，脱离时仅要求管理 UP 及身份保持），不假定设备存在等于可通信。
+用户确认将 Persistent TAP 作为目标使用模式，Adapter 仅负责接入与适配；保留现有冻结 Python 原型，先验证 TUNSETIFF 接入既有持久 TAP，不增加 attach-only 或 TUNSETPERSIST 代码。原日志 TAP_CREATED 在本实验中代表 fd 已打开，不代表设备由 Adapter 创建。系统通过 ip tuntap add 在两个 Edge namespace 创建持久设备，先完成 MTU1500/Bridge/veth，再启动 Adapter。以 ip -j -details link show dev tap0 的纯 Netlink linkinfo.info_data.persist 布尔值及设备快照确认身份，跨阶段比较 TAP ifindex/MAC/MTU/master、br0 ifindex/MAC 和端口 ifindex。Carrier/operstate 如实记录（接入时要求 UP/LOWER_UP，脱离时仅要求管理 UP 及身份保持），不假定设备存在等于可通信。
 
 | 子项 | 业务与判据 |
 |---|---|
@@ -76,3 +76,11 @@ bash scripts/p07-external-tap-lifecycle-deliver.sh pve:hy2-test \\
 ```
 
 当前仅完成实施，目标容器实测待执行。需要 T01–T10 PASS、显式删除、四 namespace/guest 清理和两个退出码 0；若失败先保留日志，不先修 Adapter。
+
+### L02.03 R01 观测故障及 R02 极小修订
+
+R01（9ad4680）语法及冻结 hash PASS，四 namespace、HY2 QUIC 建立正常，外部持久 TAP 创建及拓扑配置命令成功；首次 persistent_snapshot 中 ip tuntap show 因 /sys/class/net/tap0/tun_flags 不可见而空输出，误报非持久。未启动任何 Adapter、未建立 UDP session、T01–T10 未完成。HY2/monitor exit0、四 namespace/guest cleanup PASS，runner/delivery exit1。
+
+独立预检（iproute2 6.15.0 / libbpf 1.5.0）在临时 namespace 复现旧观测失败；ip -details -json link show dev tap0 返回 info_kind=tun、type=tap、persist=true、pi=false、vnet_hdr=false、multi_queue=false，MTU1500、管理 UP/NO-CARRIER/operstate DOWN；无 Adapter 持有 fd。显式 ip tuntap del 后仅余 lo。见 [R01 与预检记录](../results/P07/external-tap-persistent-r01-v0.1.md)。
+
+R02 仅修改 persistent_snapshot：纯 Netlink 查询并保留完整 linkinfo；缺少必要属性或 persist 非布尔值报 observation unavailable，实际 persist=false 才报非持久，类型不匹配单列。原有 identity/topology/carrier 判据、三代进程、故障注入、时间参数、清理和交付脚本不变。原 Adapter/HY2 继续冻结。预检已验证查询格式，但完整 L02.03 尚未回归。
