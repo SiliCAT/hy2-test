@@ -12,7 +12,7 @@ on:
       - 'cmd/dtq/**'
       - 'internal/**'
       - 'scripts/p01-*.sh'
-      - 'scripts/p01-smoke.py'
+      - 'scripts/p01-*.py'
   workflow_dispatch:
 
 permissions:
@@ -44,7 +44,9 @@ jobs:
           printf 'research_commit=%s\nrun_id=%s\nrun_attempt=%s\n' \
             "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > build/p01/evidence/source.txt
           bash -n scripts/p01-tap-preflight.sh
-          python3 -m py_compile scripts/p01-smoke.py
+          PYTHONPYCACHEPREFIX="$PWD/build/p01/pycache" python3 -m py_compile scripts/p01-*.py
+          git status --porcelain=v1 --untracked-files=all | tee build/p01/evidence/source-status-before.txt
+          test ! -s build/p01/evidence/source-status-before.txt
       - name: Exact Go toolchain
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
@@ -64,8 +66,11 @@ jobs:
           go version -m build/p01/package/bin/dtq | tee build/p01/evidence/buildinfo.txt
           grep -F 'GOARCH=amd64' build/p01/evidence/buildinfo.txt
           grep -F 'CGO_ENABLED=0' build/p01/evidence/buildinfo.txt
-          git diff --exit-code
+          grep -F "vcs.revision=$GITHUB_SHA" build/p01/evidence/buildinfo.txt
+          grep -F 'vcs.modified=false' build/p01/evidence/buildinfo.txt
           test ! -e go.sum
+          git status --porcelain=v1 --untracked-files=all | tee build/p01/evidence/source-status-after.txt
+          test ! -s build/p01/evidence/source-status-after.txt
       - name: Bounded CLI functional checks
         shell: bash
         run: |
