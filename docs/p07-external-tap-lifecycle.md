@@ -28,3 +28,6 @@ done
 ```
 
 每项期望功能标记、四 namespace 清理、CASE exit 0、guest delivery cleanup 及 delivery exit 0。L02.01 两 Adapter exit 1 是预期且须由 runner 验证；不等同于 runner exit 1。暂停进程在异常清理时先 SIGCONT，再终止并删除 namespace；任何清理错误均保留失败。当前代码未在目标容器实测，日志为最终判定依据。无资源/性能阈值，不触发新二进制构建。
+## R01 首轮观测器故障与修订
+
+445b022 三个用例均在初始 single_session/same_quic 断言处提前退出，未进入正式生命周期窗口。固定 HY2 app/cmd/root.go 的 zap OutputPaths/ErrorOutputPaths 均为 stderr，原 rows() 仅读取 stdout；本次改为独立解析两个流中的完整 JSON 行（保留各流内顺序），区分零连接日志、额外连接事件及真实断开。使用用户原始日志在本地复现 stderr 布局、排除清理事件后回放三组初始断言，均通过；缺失/额外连接/断开负向断言仍拒绝，末尾未完成 JSON 忽略。见 [首轮记录](../results/P07/external-tap-lifecycle-r01-v0.1.md)。不修改 Adapter、拓扑、监控器、实验参数及验收门槛；正式回归待实机执行。

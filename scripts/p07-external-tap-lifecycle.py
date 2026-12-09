@@ -201,10 +201,14 @@ with socket.socket(socket.AF_PACKET,socket.SOCK_DGRAM,socket.htons(0x0800)) as s
 """
 
 def rows(item):
-    # Concurrent writer may still be completing its last line.
-    data=output(item[1])
-    return [json.loads(line) for line in data.splitlines(keepends=True)
-            if line.endswith("\n") and line.lstrip().startswith("{")]
+    # HY2 emits JSON logs on stderr; Adapter and monitor use stdout.
+    # Preserve per-stream order; the assertions do not compare cross-stream order.
+    result=[]
+    for path in (item[1],item[2]):
+        data=output(path)
+        result.extend(json.loads(line) for line in data.splitlines(keepends=True)
+                      if line.endswith("\n") and line.lstrip().startswith("{"))
+    return result
 
 def events(item,key,value):
     return [x for x in rows(item) if x.get(key)==value]
@@ -239,8 +243,12 @@ def no_taps(left,right):
             raise RuntimeError("nonpersistent TAP remains")
 
 def same_quic(server,client):
-    if len(events(server,"msg","client connected"))!=1 or len(events(client,"msg","connected to server"))!=1:
-        raise RuntimeError("QUIC reconnected unexpectedly")
+    nserver=len(events(server,"msg","client connected"))
+    nclient=len(events(client,"msg","connected to server"))
+    if nserver==0 or nclient==0:
+        raise RuntimeError(f"QUIC observation incomplete: server connects={nserver}, client connects={nclient}")
+    if nserver!=1 or nclient!=1:
+        raise RuntimeError(f"QUIC extra connection events: server connects={nserver}, client connects={nclient}")
     if events(server,"msg","client disconnected"):
         raise RuntimeError("QUIC disconnected during case")
 
