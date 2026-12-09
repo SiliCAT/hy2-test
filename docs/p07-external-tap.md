@@ -14,14 +14,14 @@ Python 3 标准库，Linux amd64、容器 root、非持久 IFF_TAP | IFF_NO_PI�
 
 - Edge A/B：underlay veth MTU1500 10.200.0.1/24 ↔ 10.200.0.2/24；HY2 server 19000，CA/SNI 验证、临时密码、禁用 update check、60s UDP timeout。每端 br0 只包含 tap0 与 brp；绝不桥接 underlay。
 - Host A/B：分别通过独立 veth eth0 接到本侧 br0，MAC 02:00:00:00:01:01 / :02，overlay 10.201.0.1/24 / .2/24。无默认路由；所有数据限于测试 namespace。真实 Ethernet 帧经过 Host→veth→bridge→TAP fd→Adapter→HY2→Adapter→TAP fd→bridge→veth→Host。
-- TAP 先创建、握手，再接 bridge 并 up；避免握手前主动发送测试数据。Linux 自发控制流量可能存在，不将 raw B→A 误称为完全没有 A 的其他应用/内核帧。
+- TAP 先创建、控制面握手，再接 bridge 并 up；两端均完成配置、验证 TAP UP/LOWER_UP 和进程存活后，runner 创建共享的临时本地 activation file，两个 Adapter 分别报告 DATA_ENABLED。控制面 READY 不等于数据面 READY。屏障前不读取 TAP fd（可能已有内核排队帧），收到普通数据报则明确报错，不吞掉 EIO。文件在本次临时目录中，通过只进入 network namespace 的 nsenter 保持可见，不涉及线上协议。Linux 自发控制流量可能存在，不将 raw B→A 误称为完全没有 A 的其他应用/内核帧。
 
 ## 首轮验收
 
 | ID | 功能 |
 |---|---|
 | P07-X01 | 两端真实 TAP 创建、HELLO/ACK、READY |
-| P07-X02 | 独立四 namespace、bridge 仅 TAP/veth、无默认路由 |
+| P07-X02 | 独立四 namespace、bridge 仅 TAP/veth、无默认路由；双方 TAP UP/LOWER_UP 后共同启用数据面 |
 | P07-X03 | B→A 原始广播实验 EtherType 0x88b5，1514 B 逐字节一致 |
 | P07-X04 | A→B 同上，不依赖 echo |
 | P07-X05 | 两边 ARP 邻居 MAC 核对；IPv4 双向 1472 B ICMP payload + 28 B IP/ICMP header，DF，MTU1500 |
@@ -42,4 +42,4 @@ bash scripts/p07-external-tap-deliver.sh REMOTE:INSTANCE \
     2>&1 | tee /tmp/hy2-p07-external-tap.log
 ```
 
-交付脚本固定 ZIP/二进制 SHA256，记录 Adapter/runner 源码 hash，容器再验证 HY2 及 Adapter；仅临时目录。运行结束销毁进程、namespace、证书、认证和临时交付文件。未在目标 Incus 执行；首轮实施以实机日志为准。若通过，继续定向验收保活跨越 idle timeout、明确中断/恢复行为，再决定是否需要 Core API；不启动性能优化。
+交付脚本固定 ZIP/二进制 SHA256，记录 Adapter/runner 源码 hash，容器再验证 HY2 及 Adapter；仅临时目录。运行结束销毁进程、namespace、证书、认证和临时交付文件。首轮 2037ae9 实机 X01 PASS、X02 FAIL，见 [初始化时序故障记录](../results/P07/external-tap-startup-v0.1.md)。当前修订增加本地 activation barrier，待目标 Incus 回归；不改变 HY2、帧格式或用例数量。若通过，继续定向验收保活跨越 idle timeout、明确中断/恢复行为，再决定是否需要 Core API；不启动性能优化。

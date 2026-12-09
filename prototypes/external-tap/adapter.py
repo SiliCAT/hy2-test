@@ -20,6 +20,8 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("role", choices=("client", "server"))
     p.add_argument("--tap", default="tap0")
+    p.add_argument("--activate-file", required=True,
+                   help="local barrier created after both TAP links are configured")
     args = p.parse_args()
     name = args.tap.encode("ascii")
     if not 1 <= len(name) <= 15:
@@ -30,6 +32,9 @@ def main():
                   hello=0, ack=0, peer_changes=0, invalid=0, unready_drop=0)
     running = True
     established = False
+    data_enabled = False
+    if os.path.exists(args.activate_file):
+        p.error("activation barrier must not exist at startup")
     last_control = time.monotonic()
     next_hello = last_control
 
@@ -61,7 +66,13 @@ def main():
                     send(sock, HELLO, peer)
                     counts["hello"] += 1
                     next_hello = now + HEARTBEAT
-                ready, _, _ = select.select([sock, fd], [], [], 0.25)
+                # Control-plane readiness is not TAP/link readiness.
+                # The test runner shares this local file across both netns.
+                if established and not data_enabled and os.path.isfile(args.activate_file):
+                    data_enabled = True
+                    log("DATA_ENABLED")
+                inputs = [sock, fd] if data_enabled else [sock]
+                ready, _, _ = select.select(inputs, [], [], 0.25)
                 if not running:
                     break
                 if sock in ready:
@@ -92,6 +103,10 @@ def main():
                     if not established or source != peer or not MIN_FRAME <= len(data) <= MAX_FRAME:
                         counts["invalid"] += 1
                         continue
+                    # The peer may observe the barrier before this select loop
+                    # does; check it again at the actual receive boundary.
+                    if not os.path.isfile(args.activate_file):
+                        raise RuntimeError("data received before topology activation")
                     if os.write(fd, data) != len(data):
                         raise RuntimeError("short TAP write")
                     counts["rx_frames"] += 1

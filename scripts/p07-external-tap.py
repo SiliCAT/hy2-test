@@ -250,9 +250,12 @@ try:
             client=start(left,root,"hy-client",hy,"client","-c",root/"client.yaml",
                          "--disable-update-check","--log-format","json","--log-level","debug")
             ready(client,"UDP forwarding listening")
-            b=start(right,root,"adapter-b",sys.executable,adapter,"server")
+            activation = root / "data.enabled"
+            b=start(right,root,"adapter-b",sys.executable,adapter,"server",
+                    "--activate-file",activation)
             ready(b,'"event": "TAP_CREATED"')
-            a=start(left,root,"adapter-a",sys.executable,adapter,"client")
+            a=start(left,root,"adapter-a",sys.executable,adapter,"client",
+                    "--activate-file",activation)
             ready(a,'"event": "READY"')
             ready(b,'"event": "READY"')
             print("P07-X01 Session HELLO/ACK: PASS",flush=True)
@@ -260,6 +263,18 @@ try:
             attach(right,host_b,"02:00:00:00:01:02","10.201.0.2/24")
             for ns in (left,right,host_a,host_b):
                 show(ns)
+            # Both adapters must still own their TAP descriptors. Check both
+            # local links before allowing either side to read a queued frame.
+            for ns,item in ((left,a),(right,b)):
+                if item[0].poll() is not None:
+                    raise RuntimeError("adapter exited before activation")
+                tap=query(ns,"link","show","dev","tap0")[0]
+                if tap["mtu"]!=1500 or not {"UP","LOWER_UP"}.issubset(tap["flags"]):
+                    raise RuntimeError("TAP link not ready")
+            activation.touch(exist_ok=False)
+            ready(a,'"event": "DATA_ENABLED"')
+            ready(b,'"event": "DATA_ENABLED"')
+            print("Both TAP links UP; data plane activation: PASS",flush=True)
             print("P07-X02 TAP/bridge topology: PASS",flush=True)
             raw_case(root,host_b,host_a,"02:00:00:00:01:02",165,"P07-X03 raw B-to-A")
             raw_case(root,host_a,host_b,"02:00:00:00:01:01",90,"P07-X04 raw A-to-B")
