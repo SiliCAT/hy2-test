@@ -1,0 +1,44 @@
+# HY2-DTQ 换页接续断点：L04 v0.1
+
+2026-12-09；**L03 已收尾，L04 尚未实施**。用户要求先归档，再换页继续。本文件是下一页的唯一接续入口，不是新实验的授权执行记录。
+
+## 1. 项目与基线
+
+- GitHub：SiliCAT/hy2-test；分支 test/p07-external-tap；最后实机执行commit 136100f535c4dd26fd03962580bd99908ef9885f；收尾文档提交在其后。换页先读取当前分支HEAD及本文件，不擅自合并main或创建新分支。
+- 目标：[研究计划](research-plan.md)；只完成基于原版HY2 Datagram的真实二层TAP功能及工作原理研究，Python作为参考实现；性能、资源、语言选择及长期压力留下一项目。无额外资源水位策略，保留实验超时、隔离、清理。
+- 原版HY2 v2.14.0 c2b181e0b0e72b077e4b0b7297735af14d1f9929；quic-go v0.65.1-0.20261109005002-2895f039137a（完整commit 2895f039137a405a34cffbcb27510ad31717d89a）。
+- 已接受Adapter：prototypes/external-tap/adapter.py，Git blob 54a9d0faed06ec5074db2a87352ff27f1509f641，SHA256 77f5edea27d39a9bcafc7117e91151ae87d165179600e82e9c4a081bdfcd440b。当前尚未修改。生命周期runner SHA256 ed70f5789a6648f7869dec6d24d296f18bd8b0efa572f01d5815e64cfec6f3a2。
+- 原构建ZIP：/tmp/github-actions-artifact-16258009559.zip（Workspace01原路径，下一页需核查仍存在）；17774536 B，SHA256 47a7aa4e2e546f8dd624de48e1e8487263238fe1ea9455e4a0c7dce3190caf4c。内部 hysteria-v2.14.0-linux.tar.gz SHA256 24b90e360f07f21472e91808c65374bd5ee34e7c4ba1c518b976cc88673df53c；bin/hysteria-linux-amd64 25170082 B，SHA256 eb4d9a6a29a04a6c6324d7e557db37f8b59a1d634df8afedf7e2ce4e2d8e587c。此次归档复核ZIP及二进制实际字节。
+- 上一轮工作目录 /tmp/hy2-research.1Q6C9Zrz，测试实例 pve:hy2-test（IncusD专用VM；Debian trixie amd64）。现有四namespace隔离测试床全部清理通过；不能推定未来实例已经创建。实机工作区和Artifact均需换页重新核查，不要求长期保存在HOME。
+- 优先读 [L03收尾底本](p07-l03-closeout.md)、[架构原理](p07-architecture-principles.md)、[生命周期规范](p07-external-tap-lifecycle.md)。不重复L01/L02/L03已通过用例，除明确功能缺口所需回归。
+
+## 2. 确定的架构与参数
+
+Linux管理Persistent TAP/Bridge/MTU、设备身份与本地carrier；Adapter只适配Ethernet Frame与UDP、HELLO/ACK、回程peer、超时退出；原版HY2提供UDP Session、QUIC及按需重连；外部服务管理负责Adapter重启（尚待实测）。不引入uBridge、不重写HY2、不预先开发复杂连接管理器。veth直接接入另有接口要求，非当前目标。
+
+默认参数继续使用：Adapter heartbeat10s/control timeout30s；HY2 UDP idle60s；Client/Server QUIC idle30s、Client keepalive10s、ChromeParrot默认启用。L02.02的12s与L03.02.04的20s均仅为实验变量。局部通信：A Adapter 127.0.0.1:19001→HY2 Client Forwarding 127.0.0.1:19002；HY2 Server出站socket→B Adapter 127.0.0.1:19003；HELLO DTQTAP01、ACK DTQACK01 各8B；标准帧14..1514 B，不含FCS。peer学习是单peer本地信任模型，不宣称认证或重传。
+
+## 3. 当前冻结代码的明确缺口
+
+已直接审核adapter.py：--activate-file 必填，启动时若文件已存在则拒绝；收到HELLO/ACK建立控制状态后才等待本地文件，文件存在后才读取TAP；收到数据时再次检查文件，不存在即报错。此前harness共享文件系统并在两侧均ready后touch，独立实例无法直接复制此条件。现有TUNSETIFF既能接入预建TAP也能在缺失时创建，尚非严格attach-only。控制超时exit1，TERM/INT正常停止，当前无内部自动重启、无远端服务状态机。不要把手工touch两侧文件或共享存储作为最终独立部署方案。
+
+下一页先讨论如何使用系统预置本地TAP及本地准备条件替代跨端共享屏障；控制面READY不能单独证明本地TAP可用。原冻结实现作为对照留存；仅针对证实的独立部署缺口作最小必要修改，是否另存新版本及具体接口由下一页评审。若采用systemd，要注意无限期服务的重启策略、启动限速、依赖顺序、重启后陈旧状态、非预期错误可见性；目前仅是待研究事项，不是已经选定配置。
+
+## 4. L04 候选实验顺序（待评审，未实施）
+
+| 编号 | 业务 | 验收目标 |
+|---|---|---|
+| L04.00 | 两独立实例环境准入 | 隔离underlay及overlay，无生产桥连接；预检/dev/net/tun、systemd、版本、权限、清理与证书配置 |
+| L04.01 | 系统管理Persistent TAP | 两端独立创建设备，记录身份、MTU、Bridge；Adapter退出保留，系统显式删除；优先核实attach权限 |
+| L04.02 | 消除共享激活文件 | 独立本地准备、控制建立与数据面启动，原冻结代码的最小衍生变更；双向RAW及基本协议 |
+| L04.03 | systemd生命周期 | 自然超时后由本地服务管理器重启；日志、PID、状态、TAP保留；区分人为stop和异常退出 |
+| L04.04 | 独立启动顺序 | A先/B先、间隔跨30s、对端服务尚未ready；无人工同步及共享文件 |
+| L04.05 | 自动恢复回归 | 短时/长时underlay、HY2 Server/Client重启、Adapter异常退出；不手工救援，恢复后RAW/Ping及必要TCP/UDP；验证原HY2机制和外部管理器配合 |
+
+候选编号与范围来自上一页设计建议，未确定新容器名字、地址、构建配方或unit具体值。先完成L04.00方案评审与实机准入，之后单变量推进；不将六项一次性实现。F01结项在L04通过后另行实施。
+
+## 5. 换页起始提示
+
+“继续 SiliCAT/hy2-test 的 HY2-DTQ 研究。读取 test/p07-external-tap 分支 docs/p07-l04-resume.md 与 docs/p07-l03-closeout.md。L03 已收尾，冻结原Adapter和原版HY2，先讨论L04.00独立实例测试床与部署架构，不重复已完成研究。”
+
+本次断点不安排后台任务、不启动实例、不实施L04。

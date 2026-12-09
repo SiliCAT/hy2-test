@@ -122,3 +122,7 @@ L03.02.03 复用 L03.02.01 的同一观测函数、同一Server重启方式、�
 L03.02.03 正式PASS，但Client配置20s时EOF wall delta仍39.97406884765625s（相对两次基线仅提前12.451/10.048ms），双Adapter约30s自然退出，3s无请求无重连，原Client/TAP保持，清理PASS。固定quic-go依赖源码已查明默认ChromeParrot将Client maxIdleTimeout固定30s，故本轮没有成功改变有效idle（源码推导，非握手直接观测）。保留历史预测与PASS，不将其作为20s有效idle的实验证据。见 [R01实测及源码链](../results/P07/external-tap-quic-idle-r01-v0.1.md)。
 
 L03.02.04 相对L03.02.01默认基线仅改变Server quic.maxIdleTimeout=20s，初始Server与重启Server用同一配置；Client恢复全默认、ChromeParrot保持启用。根据固定源码Server不启用Client ChromeParrot路径，协商idle取较小非零值，预期20s。Client keepAlivePeriod配置10s、Adapter10/30s、UDP idle60s均不变；实际keepalive interval受idle/2及PTO下限影响。复用原server_restart_probe、65s上限、3s被动窗口，不显式重启Adapter；若原Adapter自然恢复则按原函数验证RAW/Ping。输出与三次已测EOF基线的差值、原始EOF/HELLO/ACK、退出角色。预期约30s，不是通过门槛；不追求反复测试直到命中预期，不宣称精确QUIC关闭原因/计时器重置已直接观测。原L03.02.03代码及历史输出保留；其他用例与清理不变。目标实机尚未执行。
+
+### L03.02.04 R01 与阶段收尾（2026-12-09）
+
+正式PASS。Server20s/Client默认30s（ChromeParrot保持），EOF wall delta29.971829833984376s，相对前三次提前10.014690166/10.012287066/10.002239014s；原Client运行，双Adapter自然timeout，3s无请求无重连，8份TAP快照身份保持，显式删除与清理PASS。此例不重接入，非恢复后数据面验收。第一条故障后HELLO相对9.970901790s与EOF相差约20.000928s，支持计时解释，非内部事件直接观测。详见 [最终对照记录](../results/P07/external-tap-quic-idle-r02-v0.1.md)。L03 CLOSED（8用例7 PASS、1历史FAIL，原FAIL不改判且后续专项解决恢复路径）；不再扩大超时专项。下一页从 [L04断点](p07-l04-resume.md) 接续，默认30s/10s/10s/30s/60s恢复，未实施L04。完整成果见 [收尾底本](p07-l03-closeout.md)。

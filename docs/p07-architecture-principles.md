@@ -37,3 +37,7 @@ L03.02.01/02 均通过：Server约24ms完成重启（runner观测），Adapter�
 ### 配置值与最终有效 QUIC 参数：ChromeParrot
 
 L03.02.03 Client配置idle20s、Server默认30s，运行期EOF仍39.974069s。固定依赖源码核查发现HY2默认ChromeParrot启用，quic-go config.go 将idleTimeout覆盖为chromeMaxIdleTimeout=30s。配置层允许20s不等于最终实际生效20s；依据源码原协商仍30s，与实测吻合。ChromeParrot还固定若干stream/data window、stream count、initial packet size与通告参数，不能把通告值等同应用payload上限。固定quic-go提交2895f039137a405a34cffbcb27510ad31717d89a，详见 [实测记录及源码链接](../results/P07/external-tap-quic-idle-r01-v0.1.md)。该版本实际计时 deadline=max(last received,first ack-eliciting send after last receive)+max(negotiated idle,3*PTO)，keepAliveInterval=min(config KeepAlivePeriod,idle/2)，发送时另有PTO下限。约40s与首次后续发送约10s+30s吻合；尚无内部timer/握手捕获。L03.02.04仅改变Server idle20s，保持Client默认ChromeParrot，检验协商较小值的时间效应，不涉及优化。前述L03.02.03有效20s预测已被源码纠正。
+
+### L03 最终验证（2026-12-09）
+
+L03.02.04 Server idle20s使EOF从前三次约39.98s提前至29.971830s，支持固定源码的有效idle协商及首次后续ack-eliciting发送计时机制；约10s的额外间隔不是协议固定值，未直接测得内部timer、PTO、握手参数或reset原因。两种30s失效观测几乎同时出现，不断言精确先后。L03.02.03的ChromeParrot覆盖与本轮Server单变量结果互相支持。实验变量20s不作为部署默认。至此L03收尾，不再增加专项；[最终实测](../results/P07/external-tap-quic-idle-r02-v0.1.md)、[阶段收尾底本](p07-l03-closeout.md)、[换页断点](p07-l04-resume.md)。系统管理Persistent TAP、Adapter极简、HY2原生恢复与外部服务生命周期管理职责不变；自动重启、无共享文件启动及独立部署仍未验证。

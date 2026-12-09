@@ -75,3 +75,7 @@ L03 R01 3/4 PASS；仅Server重启L03.02原25s观察失败，归档不改判。�
 L03.02.01/02 R01 2/2 PASS：Server重启的原生检测、原Client按需重连及持久TAP恢复已验证。新增L03.02.03仅Client QUIC maxIdleTimeout 30→20s单变量原理对照，不改变其他配置、Adapter与二进制，不以速度设门槛。对照后收尾L03、进入L04；自动服务重启尚未验证。见生命周期规范及实测记录。
 
 L03.02.03 R01 观测PASS，EOF仍39.974069s；固定quic-go源码确认默认ChromeParrot覆盖Client idle为30s，原20s有效值假设不成立。L03.02.04相对默认基线仅Server idle30→20s，Client默认不变，保持ChromeParrot，继续原理验证；无性能门槛。历史实验保留，完成对照后评审L03收尾，进入L04。见 [实测及源码](../results/P07/external-tap-quic-idle-r01-v0.1.md)。
+
+## 2026-12-09 L03 收尾与换页断点
+
+L03.02.04 R01 PASS，Server20s时原Client运行期EOF29.971830s，相对前三次约39.98s提前约10s；结合固定ChromeParrot/QUIC源码，达到本项目生命周期与计时原理研究目标。L03 CLOSED，保留原L03.02历史FAIL（后续专项已验证恢复路径）；不再追加原理对照。不改变默认部署参数，不改Adapter/二进制/实验脚本，不合并main。本次收尾只归档及整理断点。详见 [L03收尾底本](p07-l03-closeout.md) 与 [L04换页断点](p07-l04-resume.md)。**L04 NOT STARTED**；下一页先讨论L04.00两独立实例准入，随后系统管理Persistent TAP、消除共享激活文件、systemd服务管理、任意启动顺序及自动故障恢复。F01尚未实施；不宣称项目已结项。
