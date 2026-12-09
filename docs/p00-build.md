@@ -1,0 +1,56 @@
+# P00 构建资格审查工作流 v0.1
+
+状态：首版实现，等待 Actions 实际运行与审阅；不是 P00 已完成的声明。
+
+## 固定输入
+
+- `.go-version`：Go 1.26.12，2026-12-08 发布的 Go 1.26 补丁版（[Go Release History](https://go.dev/doc/devel/release)）。以实际成功编译与测试作为准入证据。两个独立 job 使用同一精确工具链；GOTOOLCHAIN=local、GOENV=off，关闭 Actions Go cache，工作目录使用一次性 mod/build cache。
+- `configs/p00-sources.sh`：固定 Hysteria tag、annotated tag object、完整 commit 和 sing-quic 完整 commit。源码不 vendoring、不 patch。
+- Ubuntu 24.04 amd64 runner；Linux amd64 v1 / arm64 v8.0；CGO=0。Hysteria 使用固定源码自带的 hyperbole.py build -r，保留上游 Release flags、版本及构建日期；不宣称逐字节可重复，构建日期等元数据可能变化。
+- Actions 使用完整 SHA 固定 checkout/setup-go/upload-artifact；只读 contents 权限，checkout 不保留凭据。
+
+## 工作流职责
+
+| 编号 | 执行方式 |
+|---|---|
+| B01 | 按锁定身份获取源码，验证 tag 对象、peeled commit、HEAD、工作树及依赖文件 hash |
+| B02 | 精确 Go 版本与主机架构断言、目标 Go env 和构建策略记录 |
+| B03 | 下载声明依赖、go mod verify、实际 module graph（JSON）、源码与依赖清单不变检查 |
+| B04 | Hysteria core/internal/frag、core/client、core/server 的原版测试，随后官方 Release 构建；sing-quic hysteria2 库原版测试/编译，分别构建 amd64/arm64 |
+| B05 | amd64 version/help、双架构 ELF 与 Go Build Info、依赖和源码最终检查、打包与 SHA256；ARM64 未执行；sing-quic 无独立二进制 |
+| B06 | 两个 job 分别上传证据（失败也尝试上传），Hysteria 仅成功才上传发行包；Artifacts 30 天 |
+
+不执行上游全部集成测试；不启动外部服务；不创建 P01 adapter。sing-quic 无测试文件时记录实际清单及 Go 输出，不计作测试用例通过。B03/B05 对上游清单变更采用严格失败策略；若上游原始依赖清单不足，保留 diff 和日志，先审阅原因，不能自动 tidy 或升级。
+
+## 触发
+
+修改工作流、版本锁或构建脚本时，push 到 main/test/** 自动触发；合并到默认分支后也可手动 Run workflow。首轮测试分支不等于正式冻结。
+
+## 交付
+
+- p00-hysteria-evidence-<run>-<attempt>：阶段记录、完整构建日志、测试 JSONL、测试汇总、module graph、校验信息、工作树最终状态、失败 diff。
+- p00-sing-quic-evidence-<run>-<attempt>：同类证据、库编译记录，无可执行程序。
+- p00-hysteria-linux-<run>-<attempt>：tar.gz 和对应 .sha256；tar 内保留可执行权限及 SHA256SUMS，含两架构二进制和构建身份材料。
+
+下载并解开 Actions artifact 后，先在文件所在目录执行：
+
+```bash
+sha256sum -c hysteria-v2.14.0-linux.tar.gz.sha256
+mkdir -p hy2-p00
+tar -xzf hysteria-v2.14.0-linux.tar.gz -C hy2-p00
+(cd hy2-p00 && sha256sum -c SHA256SUMS)
+```
+
+核对 run/attempt 与成功 job，核对 source.txt、go-version.txt 和 buildinfo，再进入 B07。校验值用于检测传输错误，不是上游签名或可信发布证明。
+
+## 复用
+
+已安装精确 Go 版本、Git、Python3、jq、binutils、file、GNU coreutils/tar 的 Linux amd64 构建环境中，从仓库根运行：
+
+```bash
+bash -n scripts/p00-build.sh
+bash scripts/p00-build.sh hysteria build/hysteria
+bash scripts/p00-build.sh sing-quic build/sing-quic
+```
+
+脚本拒绝复用已有阶段记录/发行目录；另选空输出目录即可重跑。正式证据以 Actions run 记录为准。

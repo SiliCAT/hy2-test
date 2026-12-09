@@ -1,0 +1,77 @@
+name: P00 upstream build qualification
+
+on:
+  push:
+    branches:
+      - main
+      - 'test/**'
+    paths:
+      - '.github/workflows/p00-build.yml'
+      - '.go-version'
+      - 'configs/p00-sources.sh'
+      - 'scripts/p00-build.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    name: P00 / ${{ matrix.component }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [hysteria, sing-quic]
+    env:
+      COMPONENT: ${{ matrix.component }}
+      GOTOOLCHAIN: local
+      GOENV: 'off'
+    steps:
+      - name: Checkout research harness
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Prepare evidence directory and check shell syntax
+        shell: bash
+        run: |
+          mkdir -p "build/$COMPONENT/evidence"
+          printf 'run_id=%s\nrun_attempt=%s\nresearch_commit=%s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" \
+            > "build/$COMPONENT/evidence/ci.txt"
+          bash -n configs/p00-sources.sh
+          bash -n scripts/p00-build.sh
+
+      - name: Setup exact Go toolchain (B02)
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: .go-version
+          check-latest: false
+          cache: false
+
+      - name: Qualify pinned upstream (B01-B05)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/p00-build.sh "$COMPONENT" "build/$COMPONENT" \
+            2>&1 | tee "build/$COMPONENT/evidence/build.log"
+
+      - name: Upload evidence (B06; including failures)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: p00-${{ matrix.component }}-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/${{ matrix.component }}/evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload qualified binaries (B06)
+        if: ${{ success() && matrix.component == 'hysteria' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: p00-hysteria-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/hysteria/dist/
+          if-no-files-found: error
+          retention-days: 30
