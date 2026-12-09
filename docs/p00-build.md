@@ -1,6 +1,6 @@
 # P00 构建资格审查工作流 v0.1
 
-状态：首版实现，等待 Actions 实际运行与审阅；不是 P00 已完成的声明。
+状态：首轮 Run 48246388832 在 B03 发现 Hysteria go.work.sum、sing-quic go.sum 的哈希变化；B01/B02 通过，B06 失败证据上传成功，B04/B05 未执行。以下为针对该失败的候选修订，等待回归与审阅；不是 P00 已完成的声明。
 
 ## 固定输入
 
@@ -15,12 +15,12 @@
 |---|---|
 | B01 | 按锁定身份获取源码，验证 tag 对象、peeled commit、HEAD、工作树及依赖文件 hash |
 | B02 | 精确 Go 版本与主机架构断言、目标 Go env 和构建策略记录 |
-| B03 | 下载声明依赖、go mod verify、实际 module graph（JSON）、源码与依赖清单不变检查 |
+| B03 | 下载声明依赖、go mod verify、实际 module graph（JSON）、源码与版本声明不变、checksum 增量审计 |
 | B04 | Hysteria core/internal/frag、core/client、core/server 的原版测试，随后官方 Release 构建；sing-quic hysteria2 库原版测试/编译，分别构建 amd64/arm64 |
 | B05 | amd64 version/help、双架构 ELF 与 Go Build Info、依赖和源码最终检查、打包与 SHA256；ARM64 未执行；sing-quic 无独立二进制 |
 | B06 | 两个 job 分别上传证据（失败也尝试上传），Hysteria 仅成功才上传发行包；Artifacts 30 天 |
 
-不执行上游全部集成测试；不启动外部服务；不创建 P01 adapter。sing-quic 无测试文件时记录实际清单及 Go 输出，不计作测试用例通过。B03/B05 对上游清单变更采用严格失败策略；若上游原始依赖清单不足，保留 diff 和日志，先审阅原因，不能自动 tidy 或升级。
+不执行上游全部集成测试；不启动外部服务；不创建 P01 adapter。sing-quic 无测试文件时记录实际清单及 Go 输出，不计作测试用例通过。B03 仅允许 Go 在临时工作副本内增加格式有效的 checksum 条目；原有条目不得删除、替换或产生冲突，go.mod/go.work 和其他源文件不得变化。保留原始 SHA256、实际 checksum 文件、增量表与完整 Git diff，保持 GOSUMDB 和 go mod verify。B05 必须复核 B03 后的清单哈希及 Module Graph 完全相同；若 B04 引入新变化，则失败并留证。新增条目仅作为候选，必须人工审核并冻结后才准入正式 P00，不自动 tidy 或升级。首次日志未展示具体 checksum 行，因此不预先断言只有新增。退出清理优先使用 go clean -modcache，必要时仅对私有临时缓存恢复写权限。
 
 ## 触发
 

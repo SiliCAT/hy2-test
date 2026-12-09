@@ -37,6 +37,66 @@ event() {
 begin() { stage=$1; event START; }
 finish() { event PASS; }
 
+# Qualification only: tolerate checksum additions from Go, not source or version changes.
+# Retain exact added lines for review before freezing the final build baseline.
+audit_checksums() {
+    local phase=$1
+    shift
+    git status --porcelain=v1 --untracked-files=all | tee "$evidence/source-status-$phase.txt"
+    git diff HEAD -- | tee "$evidence/source-diff-$phase.patch"
+    python3 - "$phase" "$evidence" "$@" <<'PY'
+import base64
+import pathlib
+import re
+import subprocess
+import sys
+
+phase, evidence, *files = sys.argv[1:]
+root = pathlib.Path(evidence)
+allowed = {p for p in files if p.endswith(".sum")}
+changed = set(subprocess.check_output(["git", "diff", "--name-only", "-z", "HEAD"]).decode().rstrip("\0").split("\0")) - {""}
+untracked = subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard", "-z"])
+if changed - allowed or untracked:
+    raise SystemExit(f"Unexpected source/manifest changes: {sorted(changed - allowed)}; untracked={untracked!r}")
+
+def parse(data, name):
+    entries = {}
+    for line in data.decode("utf-8").splitlines():
+        fields = line.split()
+        if len(fields) != 3 or not re.fullmatch(r"h1:[A-Za-z0-9+/]{43}=", fields[2]):
+            raise SystemExit(f"{name}: invalid checksum line: {line!r}")
+        if len(base64.b64decode(fields[2][3:], validate=True)) != 32:
+            raise SystemExit(f"{name}: invalid hash length")
+        key = tuple(fields[:2])
+        if key in entries and entries[key] != fields[2]:
+            raise SystemExit(f"{name}: conflicting checksum for {key}")
+        entries[key] = fields[2]
+    return entries
+
+report = []
+for name in files:
+    original = subprocess.check_output(["git", "show", f"HEAD:{name}"])
+    current = pathlib.Path(name).read_bytes()
+    if name not in allowed:
+        if current != original:
+            raise SystemExit(f"{name}: immutable manifest changed")
+        continue
+    before, after = parse(original, name), parse(current, name)
+    for key, checksum in before.items():
+        if after.get(key) != checksum:
+            raise SystemExit(f"{name}: removed or replaced checksum for {key}")
+    for key in sorted(after.keys() - before.keys()):
+        report.append(f"{name}\t{key[0]} {key[1]} {after[key]}")
+    snapshot = root / f"checksums-{phase}" / name
+    snapshot.parent.mkdir(parents=True, exist_ok=True)
+    snapshot.write_bytes(current)
+output = "\n".join(report) + ("\n" if report else "")
+(root / f"checksum-additions-{phase}.tsv").write_text(output, encoding="utf-8")
+print(output, end="")
+print(f"Checksum audit {phase}: {len(report)} additive entries; no source, manifest version, or existing checksum changes")
+PY
+}
+
 cleanup() {
     rc=$?
     trap - EXIT
@@ -48,8 +108,21 @@ cleanup() {
     if (( rc != 0 )); then
         event FAIL
     fi
+    # Go module directories are intentionally read-only; use the Go cleanup API.
+    if [[ -d "$work/modcache" ]]; then
+        (cd "$work"; GOWORK=off go clean -modcache) > "$evidence/cache-cleanup.txt" 2>&1
+        clean_rc=$?
+        if (( clean_rc != 0 )); then
+            echo "go clean -modcache failed: $clean_rc" >&2
+            # The path is the private mktemp directory created by this script.
+            chmod -R u+w -- "$work/modcache"
+        fi
+    fi
+    if ! rm -rf -- "$work"; then
+        echo "Temporary directory cleanup failed: $work" >&2
+        if (( rc == 0 )); then rc=1; stage=CLEANUP; event FAIL; fi
+    fi
     printf '%s\n' "$rc" > "$evidence/exit-code.txt"
-    rm -rf -- "$work"
     exit "$rc"
 }
 trap cleanup EXIT
@@ -124,8 +197,8 @@ begin B03
 go mod download -json all > "$evidence/module-download.json-stream"
 go mod verify | tee "$evidence/module-verify-initial.txt"
 go list -m -json all | jq -s . > "$evidence/module-graph.json"
-sha256sum -c "$evidence/dependencies-before.sha256"
-test -z "$(git status --porcelain=v1 --untracked-files=all)"
+audit_checksums b03 "${depfiles[@]}"
+sha256sum "${depfiles[@]}" > "$evidence/dependencies-qualified.sha256"
 finish
 
 begin B04
@@ -194,21 +267,20 @@ go mod verify | tee "$evidence/module-verify-final.txt"
 go list -m -json all | jq -s . > "$evidence/module-graph-final.json"
 cmp "$evidence/module-graph.json" "$evidence/module-graph-final.json"
 sha256sum "${depfiles[@]}" > "$evidence/dependencies-after.sha256"
-cmp "$evidence/dependencies-before.sha256" "$evidence/dependencies-after.sha256"
+audit_checksums b05 "${depfiles[@]}"
+cmp "$evidence/dependencies-qualified.sha256" "$evidence/dependencies-after.sha256"
 test "$(git rev-parse HEAD)" = "$commit"
-git status --porcelain=v1 --untracked-files=all | tee "$evidence/source-status.txt"
-test ! -s "$evidence/source-status.txt"
 sha256sum "$evidence/module-graph.json" > "$evidence/module-graph.sha256"
 
 if [[ "$component" == hysteria ]]; then
     pkg="$work/package"
     mkdir -p "$pkg/bin"
     cp build/hysteria-linux-{amd64,arm64} "$pkg/bin/"
-    cp "$evidence"/{source.txt,go-version.txt,build-policy.txt,buildinfo-amd64.txt,buildinfo-arm64.txt,dependencies-before.sha256,module-graph.json,runtime-scope.txt} "$pkg/"
+    cp "$evidence"/{source.txt,go-version.txt,build-policy.txt,buildinfo-amd64.txt,buildinfo-arm64.txt,dependencies-before.sha256,dependencies-qualified.sha256,dependencies-after.sha256,checksum-additions-b03.tsv,module-graph.json,runtime-scope.txt} "$pkg/"
     # Tar preserves executable bits when the outer Actions artifact is a ZIP.
     (
         cd "$pkg"
-        sha256sum bin/* ./*.txt ./*.json ./*.sha256 > SHA256SUMS
+        sha256sum bin/* ./*.txt ./*.json ./*.sha256 ./*.tsv > SHA256SUMS
         sha256sum -c SHA256SUMS
     )
     archive="hysteria-${HY_TAG#app/}-linux.tar.gz"
