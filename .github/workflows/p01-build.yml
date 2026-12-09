@@ -1,0 +1,106 @@
+name: P01 A00 functional build
+
+on:
+  push:
+    branches:
+      - main
+      - 'test/**'
+    paths:
+      - '.github/workflows/p01-build.yml'
+      - '.go-version'
+      - 'go.mod'
+      - 'cmd/dtq/**'
+      - 'internal/**'
+      - 'scripts/p01-*.sh'
+      - 'scripts/p01-smoke.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GOTOOLCHAIN: local
+      GOENV: 'off'
+      GOWORK: 'off'
+      GOFLAGS: '-mod=readonly'
+      GOOS: linux
+      GOARCH: amd64
+      GOAMD64: v1
+      CGO_ENABLED: '0'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/p01/evidence build/p01/dist build/p01/package/bin
+          printf 'research_commit=%s\nrun_id=%s\nrun_attempt=%s\n' \
+            "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > build/p01/evidence/source.txt
+          bash -n scripts/p01-tap-preflight.sh
+          python3 -m py_compile scripts/p01-smoke.py
+      - name: Exact Go toolchain
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: .go-version
+          check-latest: false
+          cache: false
+      - name: Unit tests and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(go env GOVERSION)" = "go$(cat .go-version)"
+          test "$(go env GOHOSTOS)/$(go env GOHOSTARCH)" = linux/amd64
+          go version | tee build/p01/evidence/go-version.txt
+          go list -m -json all > build/p01/evidence/module-graph.json
+          go test -json -count=1 -timeout=2m ./... | tee build/p01/evidence/tests.jsonl
+          go build -trimpath -o build/p01/package/bin/dtq ./cmd/dtq
+          go version -m build/p01/package/bin/dtq | tee build/p01/evidence/buildinfo.txt
+          grep -F 'GOARCH=amd64' build/p01/evidence/buildinfo.txt
+          grep -F 'CGO_ENABLED=0' build/p01/evidence/buildinfo.txt
+          git diff --exit-code
+          test ! -e go.sum
+      - name: Bounded CLI functional checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/p01-smoke.py build/p01/package/bin/dtq build/p01/evidence/smoke \
+            | tee build/p01/evidence/smoke.log
+      - name: Package verified binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp build/p01/evidence/{source.txt,go-version.txt,buildinfo.txt,module-graph.json} build/p01/package/
+          (
+            cd build/p01/package
+            sha256sum bin/dtq ./*.txt ./*.json > SHA256SUMS
+            sha256sum -c SHA256SUMS
+          )
+          tar -C build/p01/package -czf build/p01/dist/dtq-linux-amd64.tar.gz .
+          (
+            cd build/p01/dist
+            sha256sum dtq-linux-amd64.tar.gz > dtq-linux-amd64.tar.gz.sha256
+            sha256sum -c dtq-linux-amd64.tar.gz.sha256
+          )
+      - name: Upload evidence including failures
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: p01-a00-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/p01/evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload qualified amd64 binary
+        if: ${{ success() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: p01-dtq-linux-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/p01/dist/
+          if-no-files-found: error
+          retention-days: 30
