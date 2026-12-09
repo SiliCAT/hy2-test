@@ -1,0 +1,58 @@
+# P01 最小 Datagram 功能工具（实施底本 v0.1）
+
+目的：仅为 TAP 实现服务。P00 已完成；不增加资源保护、性能测量体系或第三方依赖。当前范围 P01.01–04；P01.05 独立 Actions 构建、P01.06 实机 A00 验收待实施。
+
+| ID | 文件/动作 | 判据 |
+|---|---|---|
+| P01.01 | scripts/p01-tap-preflight.sh | 独立 namespace，真实 TAP fd、bridge、两方向 1514 B 完整帧、非持久设备及 namespace 清理 |
+| P01.02 | internal/transport/transport.go | 一次 Send 对应一个 datagram；caller-owned Receive；并发单发/单收；Close 解阻 |
+| P01.03 | internal/transport/udp.go、cmd/dtq/main.go | 固定 IPv4 endpoint，独立发送/接收/双工；A00 不做可靠性封装 |
+| P01.04 | internal/frame、internal/validate 及 tests | 精确字节数、内容校验、缺失/重复/乱序记录；无额外传输 header |
+
+## P01.01 实机入口
+
+在管理端当前研究 checkout 执行（目标为已通过 E00/B07 的专用容器）：
+
+```bash
+set -o pipefail
+incus exec REMOTE:INSTANCE -- bash -s < scripts/p01-tap-preflight.sh 2>&1 | tee /tmp/hy2-p01-tap.log
+```
+
+仅在随机命名的独立 netns 中创建 TAP、bridge、veth；不触碰现有网卡、系统配置或生产网络。不调用 ip netns exec / ip -n；延续 E00 的 nsenter --net。通过 TUNSETIFF 实际创建非持久 IFF_TAP/IFF_NO_PI，并通过 bridge 与 veth 实际交换 1514 B 广播 Ethernet Frame（无 FCS）；不需要 IP 配置。脚本针对 Linux amd64 ifreq 布局。如果设备节点、权限或 bridge 能力不足即失败并保留日志，不自动增加 Incus 设备、nesting、privileged 或加载宿主模块。失败后根据具体阶段分析最小必要修订。P01.01 不代表 HY2 TAP 已实现。
+
+## A00 设计
+
+Go 1.26.12，标准库，无第三方模块。独立发送与接收，不依赖 echo/应答。Send API 成功不等于远端收到。固定 peer 对端地址/端口过滤，完整 UDP 数据报接收缓冲（不按期望长度截断）；未知来源单独计数。不保证 UDP 不丢包、不乱序。
+
+生成模式：random（确定性 SHA256 序列，至少 16 B），zero（全部 0），fixed（全部 0xa5），frame（实验 EtherType 0x88b5、局部 MAC、64..1514 B，无 FCS），vlan（802.1Q tag + 实验 EtherType，64..1518 B，无 FCS）。固定 seed 和 seq 生成指定长度；不在 frame 外添加测试头。random/frame/vlan 预生成摘要索引并检查唯一性；接收按摘要查找并再逐字节比对。未知内容与损坏无法确定区分，记 content_mismatch_or_unknown。乱序指首次到达有效序号低于此前最高序号，非重复到达。zero/fixed 无唯一序号，unique/duplicate/reordered/missing_unique 为 JSON null，仅比较数量及内容；相等数量不能证明不存在丢失与重复互相抵消。
+
+每个 endpoint 独立输出 JSON；send-only PASS 仅表示发送 API 次数符合，不代表端到端 PASS。recv/duplex 完整等待有限接收窗口，验证数量、内容及唯一性（可识别时），记录重排但不以重排本身失败。超时后缺失导致 FAIL，正常等待窗口结束不算错误。READY 在 stderr，JSON 在 stdout；start-delay 是简单同步余量，不是握手，正式执行需确认两个 endpoint READY。没有自动重发、应答、CPU/RSS/吞吐/RTT 指标或资源阈值。关闭 socket 解除接收阻塞；整个用例由 deadline 限制。
+
+## 构建及 E01 示例（P01.05/06 待验收）
+
+构建机安装已冻结 Go 版本：
+
+```bash
+export GOTOOLCHAIN=local GOENV=off
+go version
+go test -count=1 ./...
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o bin/dtq ./cmd/dtq
+```
+
+E01 双端示例（两个独立进程；必须核对两个 JSON 和 exit status；仅本地 loopback）：
+
+```bash
+bin/dtq -mode duplex -bind 127.0.0.1:19001 -peer 127.0.0.1:19002 \
+    -tx-seed 1 -rx-seed 2 -pattern frame -size 1514 -count 1000 -pps 100 -timeout 20s -start-delay 2s -run-id e01-001 > a.json &
+a=$!
+bin/dtq -mode duplex -bind 127.0.0.1:19002 -peer 127.0.0.1:19001 \
+    -tx-seed 2 -rx-seed 1 -pattern frame -size 1514 -count 1000 -pps 100 -timeout 20s -start-delay 2s -run-id e01-001 > b.json &
+b=$!
+ra=0; rb=0
+wait "$a" || ra=$?
+wait "$b" || rb=$?
+printf 'A=%s B=%s\n' "$ra" "$rb"
+test "$ra" = 0 && test "$rb" = 0
+```
+
+单向采用 send/recv，接收端先启动；发端 tx-seed 必须等于收端 rx-seed。E02 以后使用两个独立 netns 与 veth，复用相同 CLI，明确记录环境/实际参数。IPv4 UDP 1514 B 数据报在 MTU 1500 上可能产生 IP 分片，与 HY2 分片区分。本轮尚未在锁定工具链或实机验收；单元测试源码随实现交付，P01.05 用独立 workflow 构建和执行。保留 P00 原构建脚本及基线不变。
