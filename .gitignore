@@ -1,0 +1,9 @@
+# Local build and evidence artifacts
+/bin/
+/build/
+/.work/
+/results/raw/
+*.pcap
+*.pcapng
+*.key
+.env
