@@ -84,3 +84,18 @@ R01（9ad4680）语法及冻结 hash PASS，四 namespace、HY2 QUIC 建立正�
 独立预检（iproute2 6.15.0 / libbpf 1.5.0）在临时 namespace 复现旧观测失败；ip -details -json link show dev tap0 返回 info_kind=tun、type=tap、persist=true、pi=false、vnet_hdr=false、multi_queue=false，MTU1500、管理 UP/NO-CARRIER/operstate DOWN；无 Adapter 持有 fd。显式 ip tuntap del 后仅余 lo。见 [R01 与预检记录](../results/P07/external-tap-persistent-r01-v0.1.md)。
 
 R02 仅修改 persistent_snapshot：纯 Netlink 查询并保留完整 linkinfo；缺少必要属性或 persist 非布尔值报 observation unavailable，实际 persist=false 才报非持久，类型不匹配单列。原有 identity/topology/carrier 判据、三代进程、故障注入、时间参数、清理和交付脚本不变。原 Adapter/HY2 继续冻结。预检已验证查询格式，但完整 L02.03 尚未回归。
+
+L02.03 R02 已正式 10/10 PASS，见 [实测记录](../results/P07/external-tap-persistent-r02-v0.1.md)。三代 Adapter 全部使用原持久 TAP；原 HY2 Session/QUIC 不变。无 fd 时管理 UP / NO-CARRIER / operstate DOWN / bridge port disabled；接入后 LOWER_UP / UP / forwarding（本实验 STP 关闭）。SIGSTOP 持 fd 仍 LOWER_UP，不能用 carrier 替代端到端检测。后续 L03 继续使用 Persistent TAP。
+
+## L03 — QUIC 与 HY2 进程生命周期
+
+先冻结 Python Adapter、HY2 与已验收 L01/L02 分支。每用例独立四 namespace、原60s UDP idle、10s heartbeat/30s Adapter timeout，使用持久 TAP；基线双向 RAW 后静默确认，再等下一周期 ACK 对齐故障起点。仅操作私有 underlay veth 或指定 HY2 进程。无性能门槛、生产网络操作、自动救援重启。
+
+| 用例 | 唯一故障变量 | 预期功能验证 |
+|---|---|---|
+| L03.01.01 | 两侧私有 veth egress netem loss 100%，12s | 至少一个 HELLO 无 ACK，原 Adapter/QUIC/UDP session 保留，撤销 netem 后新 ACK 与原 TAP 双向 RAW/Ping |
+| L03.01.02 | 同一丢包机制40s | 两 Adapter 自然 timeout exit1、原 QUIC 真实断开、TAP 保留；恢复 underlay 后由 harness 明确启动新 Adapter，保留原 HY2 进程，观测新 QUIC/UDP request 与 L2 |
+| L03.02 | 仅优雅停止并重启 HY2 Server | 保留 Client 和两个原 Adapter，观测 Client 内新 QUIC、Server 新进程及新 UDP request、新 ACK、L2 |
+| L03.03 | 仅优雅停止并重启 HY2 Client | 保留 Server 和两个原 Adapter，观测旧连接关闭、新 Client QUIC/UDP request、新 ACK、L2 |
+
+12s/40s 是功能故障窗口，不是恢复 SLA。短时丢包与进程重启用例不自动重启 Adapter；若现有实现不能恢复，保留错误日志，分析实际缺口后另设恢复用例。长时丢包用例明确重启两 Adapter（非自动恢复），不重启 HY2。固定源码 [core/client/reconnect.go](https://github.com/HyNetworks/hysteria/blob/c2b181e0b0e72b077e4b0b7297735af14d1f9929/core/client/reconnect.go) 是按新 UDP()/TCP() 请求触发重连，ClosedError 可先使旧 client 失效，下次请求才重连；不假定原 Session 对象自动恢复。QUIC 重建后 SessionID 可复用，不能要求全局唯一。用 server/client 连接事件计数、最新 server UDP request 及 ACK/RAW 验证新一代；peer 端口变化非必需。观察 qdisc、控制计数、PID、持久 TAP 快照、真实 RAW/Ping；最后显式删除 TAP、清理全部进程和 namespace。若 netem/观测前置失败归类 harness 阻塞，不直接归咎 Adapter。目标实机尚未执行。

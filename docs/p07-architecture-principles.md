@@ -22,3 +22,6 @@ UDP Socket 本身不会仅因空闲而关闭。默认 server Outbound 在 sessio
 固定 GNS3/ubridge v1.3.3，提交 a0ceba278173a629f299fd48424310d2b27c51a3（2026-11-30）。源码审核：nio_tap.c 支持接入既有 TAP、保留外部MTU；hypervisor_tap.c 有独立TUNSETPERSIST管理；nio_udp.c 使用connect固定peer、send/recvfrom不取发送者地址，无本项目HELLO/ACK、保活及动态peer机制；nio.h/nio.c 提供send/recv/free编译期抽象；ubridge.c 双向relay线程与pthread_cancel/join，新增NIO需要并发状态与取消安全；hypervisor_bridge.c 可停/换NIO/启动；parse.c/Makefile可扩展配置及构建。nio_unix.c 支持UNIX datagram，可以分离自研session适配，但引入额外组件与启动/停止耦合。原版也有持久TAP、carrier、swap、relay测试，未在本测试床编译/运行或核查该提交CI结果。源码基线：[上游固定版本](https://github.com/GNS3/ubridge/tree/a0ceba278173a629f299fd48424310d2b27c51a3)。
 
 用户决定不引入 uBridge 或其他额外隧道组件，不进行衍生开发：所需适配业务已少且有Python实测参考，优先保持最小自研边界。这不意味着其他协议普遍缺乏成熟endpoint roaming，只是与HY2本地适配边界并不直接匹配。此次选型研究结束，除明确功能缺口外不再扩展对照组。
+## L02.03 已验证的原理
+
+R02 10/10 PASS，外部创建的持久 TAP 在三代原 Adapter 正常/超时退出及重新接入间保持身份和 Bridge 归属，原 HY2 Session/Endpoint/QUIC 不变。无 fd 时管理 UP、NO-CARRIER、operstate DOWN、bridge port disabled；有 fd 时 LOWER_UP、UP、forwarding（本实验 STP 关闭）。SIGSTOP 的 Adapter 仍持 fd，故即使不能工作也可能 LOWER_UP/forwarding。应区分设备存在、局部接入、控制面可达、数据面可达四层健康状态；不需要自研 carrier/bridge 重配业务，但不能用 carrier 代替 HELLO/ACK。持久性仅指 fd 关闭后设备保留，非重启后自动配置。参见 [L02.03 R02](../results/P07/external-tap-persistent-r02-v0.1.md)。

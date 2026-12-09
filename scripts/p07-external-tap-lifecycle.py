@@ -12,7 +12,7 @@ import tempfile
 import time
 import uuid
 
-if len(sys.argv) != 5 or os.geteuid() != 0 or sys.argv[4] not in ("L01", "L02.01", "L02.02", "L02.03"):
+if len(sys.argv) != 5 or os.geteuid() != 0 or sys.argv[4] not in ("L01", "L02.01", "L02.02", "L02.03", "L03.01.01", "L03.01.02", "L03.02", "L03.03"):
     raise SystemExit("Usage (container root): p07-external-tap-lifecycle.py HYSTERIA ADAPTER ADAPTER_SHA256 CASE")
 case_id = sys.argv[4]
 FROZEN_ADAPTER = "77f5edea27d39a9bcafc7117e91151ae87d165179600e82e9c4a081bdfcd440b"
@@ -419,6 +419,154 @@ def persistent_raw(root,host_a,host_b,label,fill_b,fill_a):
     raw_case(root,host_b,host_a,"02:00:00:00:01:02",fill_b,label+"-B-to-A")
     raw_case(root,host_a,host_b,"02:00:00:00:01:01",fill_a,label+"-A-to-B")
 
+def fresh_control(monitor,*items):
+    # Align injection just after a freshly observed periodic ACK, rather than
+    # consuming an unknown part of the 30s control timeout budget.
+    ack_before=len(observe(monitor,"ACK"))
+    wait_for(lambda: len(observe(monitor,"ACK"))>ack_before,12,"fresh periodic ACK")
+    require_live(monitor,*items)
+    print("Fault baseline ACK",json.dumps(observe(monitor,"ACK")[-1]),flush=True)
+    return len(observe(monitor,"ACK"))
+
+def underlay_loss(left,right,enable):
+    # Only the two private underlay veths; overlay and loopback stay unchanged.
+    for ns,dev in ((left,"veth-a"),(right,"veth-b")):
+        if enable:
+            run(nsargs(ns,"tc","qdisc","add","dev",dev,"root","netem","loss","100%"))
+        else:
+            run(nsargs(ns,"tc","qdisc","del","dev",dev,"root"))
+        report=json.loads(subprocess.check_output(
+            nsargs(ns,"tc","-j","-s","qdisc","show","dev",dev),timeout=10))
+        print("Underlay qdisc",ns,dev,json.dumps(report),flush=True)
+        if any(x.get("kind")=="netem" for x in report)!=enable:
+            raise RuntimeError("underlay qdisc state not verified")
+
+def quic_generation(server,client,server_count,client_count):
+    s=events(server,"msg","client connected")
+    c=events(client,"msg","connected to server")
+    if len(s)!=server_count or len(c)!=client_count:
+        raise RuntimeError(f"QUIC generation mismatch: server={len(s)} client={len(c)}")
+    req=requests(server)
+    if not req or req[-1].get("time",0)<s[-1].get("time",0):
+        raise RuntimeError("missing UDP request in new QUIC generation")
+    if req[-1].get("addr")!=s[-1].get("addr"):
+        raise RuntimeError("UDP request belongs to another connection")
+    # SessionID can legitimately be reused on a different QUIC connection.
+    print("QUIC generation",json.dumps({"server_connects":len(s),
+          "client_connects":len(c),"server_peer":s[-1].get("addr"),
+          "client_count":c[-1].get("count"),"sessionID":req[-1].get("sessionID")}),flush=True)
+
+def l03_start_pair(root,left,right,expected,monitor):
+    activation=root/"data.l03-restart.enabled"
+    before=len(observe(monitor,"ACK"))
+    b=start(right,root,"adapter-b-l03-restart",sys.executable,adapter,"server",
+            "--activate-file",activation)
+    ready(b,'"event": "TAP_CREATED"')
+    a=start(left,root,"adapter-a-l03-restart",sys.executable,adapter,"client",
+            "--activate-file",activation)
+    # First HELLO can encounter a closed reconnectable client; the next
+    # request may trigger a new connection. Allow the frozen heartbeat budget.
+    ready(a,'"event": "READY"',seconds=25)
+    ready(b,'"event": "READY"')
+    wait_for(lambda: len(observe(monitor,"ACK"))>before,3,"restart ACK")
+    persistent_snapshot(left,right,"l03-new-adapters",expected,attached=True)
+    activation.touch(exist_ok=False)
+    ready(a,'"event": "DATA_ENABLED"')
+    ready(b,'"event": "DATA_ENABLED"')
+    require_live(a,b,monitor)
+    print("L03 restarted Adapter PIDs",a[0].pid,b[0].pid,flush=True)
+    return a,b
+
+def l03_case(root,left,right,host_a,host_b,expected,a,b,server,client,monitor):
+    original_peer=events(b,"event","READY")[0]["peer"]
+    print("L03 baseline PIDs",a[0].pid,b[0].pid,server[0].pid,client[0].pid,
+          "peer",original_peer,flush=True)
+    wait_data_quiet(monitor)
+    ack0=fresh_control(monitor,a,b,server,client)
+    single_session(server,client)
+    h0=len(observe(monitor,"HELLO"))
+    t0=time.monotonic()
+    if case_id in ("L03.01.01","L03.01.02"):
+        underlay_loss(left,right,True)
+        duration=12 if case_id=="L03.01.01" else 40
+        print("Underlay loss begin",time.monotonic(),"seconds",duration,flush=True)
+        time.sleep(duration)
+        require_live(server,client,monitor)
+        if len(observe(monitor,"ACK"))!=ack0 or len(observe(monitor,"HELLO"))<=h0:
+            raise RuntimeError("fault window did not demonstrate missing ACK")
+        if case_id=="L03.01.01":
+            require_live(a,b)
+            single_session(server,client)
+            persistent_snapshot(left,right,"short-loss",expected,attached=True)
+        else:
+            for item in (a,b):
+                item[0].wait(timeout=5)
+                adapter_summary(item,1,True)
+            persistent_snapshot(left,right,"long-loss-adapters-exited",expected)
+            wait_for(lambda: bool(events(server,"msg","client disconnected")),5,"old QUIC disconnected")
+            if len(events(server,"msg","client connected"))!=1:
+                raise RuntimeError("unexpected extra QUIC connection during loss")
+            print("L03 old QUIC disconnected and both Adapter control timeouts confirmed",flush=True)
+        # Capture qdisc drops before deletion (no performance criterion).
+        for ns,dev in ((left,"veth-a"),(right,"veth-b")):
+            run(nsargs(ns,"tc","-s","qdisc","show","dev",dev))
+        underlay_loss(left,right,False)
+        print("Underlay restored",time.monotonic(),"elapsed",time.monotonic()-t0,flush=True)
+        if case_id=="L03.01.02":
+            a,b=l03_start_pair(root,left,right,expected,monitor)
+            server_count,client_count=2,2
+        else:
+            server_count,client_count=1,1
+    elif case_id=="L03.02":
+        old=server
+        stop(old)
+        if old[0].returncode!=0:
+            raise RuntimeError("HY2 server graceful stop failed")
+        require_live(a,b,client,monitor)
+        server=start(right,root,"hy-server-restart",hy,"server","-c",root/"server.yaml",
+                     "--disable-update-check","--log-format","json","--log-level","debug")
+        ready(server,"server up and running")
+        print("L03 HY2 server restarted",old[0].pid,"->",server[0].pid,flush=True)
+        server_count,client_count=1,2
+    else:
+        old=client
+        stop(old)
+        if old[0].returncode!=0:
+            raise RuntimeError("HY2 client graceful stop failed")
+        require_live(a,b,server,monitor)
+        wait_for(lambda: bool(events(server,"msg","client disconnected")),5,"old client disconnected")
+        client=start(left,root,"hy-client-restart",hy,"client","-c",root/"client.yaml",
+                     "--disable-update-check","--log-format","json","--log-level","debug")
+        ready(client,"UDP forwarding listening")
+        print("L03 HY2 client restarted",old[0].pid,"->",client[0].pid,flush=True)
+        server_count,client_count=2,1
+    # No rescue restart in the short loss or HY2 process restart cases.
+    # Failure is evidence of a gap, not permission to silently change the test.
+    wait_for(lambda: len(observe(monitor,"ACK"))>ack0,25,"post-fault ACK")
+    require_live(a,b,server,client,monitor)
+    quic_generation(server,client,server_count,client_count)
+    if case_id=="L03.01.01":
+        single_session(server,client)
+        if events(b,"event","PEER_CHANGED"):
+            raise RuntimeError("short outage unexpectedly changed peer")
+    persistent_snapshot(left,right,"l03-recovered",expected,attached=True)
+    print("L03 recovered Adapter PIDs",a[0].pid,b[0].pid,
+          "peer events",json.dumps(events(b,"event","READY")+events(b,"event","PEER_CHANGED")),flush=True)
+    persistent_raw(root,host_a,host_b,"post-l03-recovery",168,93)
+    ping_both(host_a,host_b)
+    require_live(a,b,server,client,monitor)
+    quic_generation(server,client,server_count,client_count)
+    wait_data_quiet(monitor)
+    for item in (a,b):
+        stop(item)
+        adapter_summary(item,0)
+    persistent_snapshot(left,right,"l03-before-delete",expected)
+    for ns in (left,right):
+        nip(ns,"tuntap","del","dev","tap0","mode","tap")
+    no_taps(left,right)
+    print(case_id,"PASS: recovered L2, persistent TAP retained until explicit deletion",flush=True)
+    return server,client
+
 rc=0
 try:
     with tempfile.TemporaryDirectory(prefix="dtq-lifecycle.",dir="/tmp") as tmp:
@@ -463,13 +611,13 @@ try:
             ready(client,"UDP forwarding listening")
             monitor=start(left,root,"control-monitor",sys.executable,"-c",MONITOR)
             ready(monitor,'"event": "MONITOR_READY"')
-            if case_id=="L02.03":
+            if case_id=="L02.03" or case_id.startswith("L03."):
                 for ns in (left,right):
                     nip(ns,"tuntap","add","dev","tap0","mode","tap")
                 attach(left,host_a,"02:00:00:00:01:01","10.201.0.1/24")
                 attach(right,host_b,"02:00:00:00:01:02","10.201.0.2/24")
                 persistent_initial=persistent_snapshot(left,right,"before-first-attach")
-                print("L02.03 T01 external persistent TAP creation: PASS",flush=True)
+                print(case_id,"T01 external persistent TAP creation: PASS",flush=True)
             activation = root / "data.enabled"
             b=start(right,root,"adapter-b",sys.executable,adapter,"server",
                     "--activate-file",activation)
@@ -479,9 +627,9 @@ try:
             ready(a,'"event": "READY"')
             ready(b,'"event": "READY"')
             print("P07-X01 Session HELLO/ACK: PASS",flush=True)
-            if case_id=="L02.03":
+            if case_id=="L02.03" or case_id.startswith("L03."):
                 persistent_snapshot(left,right,"first-attach",persistent_initial,attached=True)
-                print("L02.03 T02 attach existing TAP: PASS",flush=True)
+                print(case_id,"T02 attach existing TAP: PASS",flush=True)
             else:
                 attach(left,host_a,"02:00:00:00:01:01","10.201.0.1/24")
                 attach(right,host_b,"02:00:00:00:01:02","10.201.0.2/24")
@@ -509,7 +657,10 @@ try:
             raw_pair(root,host_a,host_b,"baseline")
             require_live(a,b,client,server,monitor)
             single_session(server,client)
-            if case_id=="L01":
+            if case_id.startswith("L03."):
+                server,client=l03_case(root,left,right,host_a,host_b,persistent_initial,
+                                       a,b,server,client,monitor)
+            elif case_id=="L01":
                 wait_data_quiet(monitor)
                 require_live(a,b,client,server,monitor)
                 single_session(server,client)
