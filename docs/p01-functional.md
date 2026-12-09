@@ -1,6 +1,6 @@
 # P01 最小 Datagram 功能工具（实施底本 v0.1）
 
-目的：仅为 TAP 实现服务。P00 已完成；不增加资源保护、性能测量体系或第三方依赖。P01.01 实机通过（[实测记录](../results/P01/tap-preflight-v0.1.md)）；P01.02–04 代码已实施。P01.02–05 CI 验收通过（第二轮 Run 48257112178），干净构建身份与产物已独立复验；参见 [构建记录](../results/P01/a00-build-v0.1.md)。P01.06 执行入口已建立，准予使用第二轮产物，待实机验收。
+目的：仅为 TAP 实现服务。P00 已完成；不增加资源保护、性能测量体系或第三方依赖。P01.01 实机通过（[实测记录](../results/P01/tap-preflight-v0.1.md)）；P01.02–04 代码已实施。P01.02–05 CI 验收通过（第二轮 Run 48257112178），干净构建身份与产物已独立复验；参见 [构建记录](../results/P01/a00-build-v0.1.md)。P01.06 使用第二轮产物完成 E01/E02 实机验收，9/9 用例 PASS；见 [实测记录](../results/P01/a00-functional-v0.1.md)。P01 功能实施验收完成，main 构建回归另行确认。
 
 | ID | 文件/动作 | 判据 |
 |---|---|---|
@@ -28,7 +28,7 @@ Go 1.26.12，标准库，无第三方模块。独立发送与接收，不依赖 
 
 每个 endpoint 独立输出 JSON；send-only PASS 仅表示发送 API 次数符合，不代表端到端 PASS。recv/duplex 完整等待有限接收窗口，验证数量、内容及唯一性（可识别时），记录重排但不以重排本身失败。超时后缺失导致 FAIL，正常等待窗口结束不算错误。READY 在 stderr，JSON 在 stdout；start-delay 是简单同步余量，不是握手，正式执行需确认两个 endpoint READY。没有自动重发、应答、CPU/RSS/吞吐/RTT 指标或资源阈值。关闭 socket 解除接收阻塞；整个用例由 deadline 限制。
 
-## 构建及 E01 示例（P01.05/06 待验收）
+## 构建及 E01 示例
 
 构建机安装已冻结 Go 版本：
 
@@ -67,4 +67,4 @@ incus exec REMOTE:INSTANCE -- python3 - /tmp/APPROVED_TEMP_DIR/dtq APPROVED_BINA
     < scripts/p01-a00.py 2>&1 | tee /tmp/hy2-p01-a00.log
 ```
 
-参数为已验证的绝对路径和该轮 CI 的 64 位十六进制 SHA256，不使用占位值执行。脚本新建独立 E01 loopback namespace 及 E02 双端 veth namespace，不接入现有 NIC，MTU 1500、IPv4、无默认路由。每项 3 轮、1000 数据报/活跃方向、100 PPS 名义间隔、20 s 接收窗口：E01 64 B 随机单向（验证 send/recv）、E01 1514 B frame 双向、E02 1514 B frame 双向，共 9 组。确认 READY，校验两端退出码及 JSON，保留所有轮次；接收乱序记录不单独判失败。用例失败停止后续用例并记录已执行结果，清理本次进程及 namespace；管理端另行删除本次推送的临时二进制目录。E02 大于路径 MTU 的 UDP 可能依赖 IP 分片，不代表 HY2 分片验证。P01.06 不取代完整 T01/T02/T04 或 TAP 实现；全零/固定/VLAN 实机用例按后续功能需要执行。未测资源、吞吐或延迟。当前 runner 尚未在 Incus 实机执行。
+参数为已验证的绝对路径和该轮 CI 的 64 位十六进制 SHA256，不使用占位值执行。脚本新建独立 E01 loopback namespace 及 E02 双端 veth namespace，不接入现有 NIC，MTU 1500、IPv4、无默认路由。每项 3 轮、1000 数据报/活跃方向、100 PPS 名义间隔、20 s 接收窗口：E01 64 B 随机单向（验证 send/recv）、E01 1514 B frame 双向、E02 1514 B frame 双向，共 9 组。确认 READY，校验两端退出码及 JSON，保留所有轮次；接收乱序记录不单独判失败。用例失败停止后续用例并记录已执行结果，清理本次进程及 namespace；管理端另行删除本次推送的临时二进制目录。E02 大于路径 MTU 的 UDP 可能依赖 IP 分片，不代表 HY2 分片验证。P01.06 不取代完整 T01/T02/T04 或 TAP 实现；全零/固定/VLAN 实机用例按后续功能需要执行。未测资源、吞吐或延迟。runner 已在 Incus 实机通过；18 份端点报告、9/9 用例、15,000 个唯一有效数据报、3 个 namespace 清理成功。实测参数与证据见验收记录。
