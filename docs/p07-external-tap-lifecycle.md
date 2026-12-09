@@ -27,7 +27,24 @@ for CASE in L01 L02.01 L02.02; do
 done
 ```
 
-每项期望功能标记、四 namespace 清理、CASE exit 0、guest delivery cleanup 及 delivery exit 0。L02.01 两 Adapter exit 1 是预期且须由 runner 验证；不等同于 runner exit 1。暂停进程在异常清理时先 SIGCONT，再终止并删除 namespace；任何清理错误均保留失败。当前代码未在目标容器实测，日志为最终判定依据。无资源/性能阈值，不触发新二进制构建。
+每项期望功能标记、四 namespace 清理、CASE exit 0、guest delivery cleanup 及 delivery exit 0。L02.01 两 Adapter exit 1 是预期且须由 runner 验证；不等同于 runner exit 1。暂停进程在异常清理时先 SIGCONT，再终止并删除 namespace；任何清理错误均保留失败。R02 已通过 L02.01 / L02.02；L01 待严格空闲窗口与恢复功能回归，日志为最终判定依据。无资源/性能阈值，不触发新二进制构建。
 ## R01 首轮观测器故障与修订
 
 445b022 三个用例均在初始 single_session/same_quic 断言处提前退出，未进入正式生命周期窗口。固定 HY2 app/cmd/root.go 的 zap OutputPaths/ErrorOutputPaths 均为 stderr，原 rows() 仅读取 stdout；本次改为独立解析两个流中的完整 JSON 行（保留各流内顺序），区分零连接日志、额外连接事件及真实断开。使用用户原始日志在本地复现 stderr 布局、排除清理事件后回放三组初始断言，均通过；缺失/额外连接/断开负向断言仍拒绝，末尾未完成 JSON 忽略。见 [首轮记录](../results/P07/external-tap-lifecycle-r01-v0.1.md)。不修改 Adapter、拓扑、监控器、实验参数及验收门槛；正式回归待实机执行。
+
+## R02 实测结论与 L01 收尾（R03）
+
+0d8309e 实机：L02.01、L02.02 均正式 PASS，保留既有 Adapter。L01 75.000116s 内 HELLO/ACK 各7，两个54 B普通帧均位于窗口开始后约0.107s，之后74.892826s无普通数据、同一Session存活；严格 DATA=0 未满足，后置 RAW/Ping 未执行，不改判 PASS。见 [R02 实测记录](../results/P07/external-tap-lifecycle-r02-v0.1.md)。
+
+R03 仅修改实验 runner：L01 在基线 RAW 后通过现有观察器确认连续至少3s无普通DATA（最长15s，未静默则明确失败）；随后重新检查进程与单连接/单会话，启动一次完整75s窗口。窗口内任何DATA仍使实验失败，不重试、不截断、不排除任何普通帧。观察器对DATA补充 EtherType 与适用时的 IPv4 protocol 字段，既有计数和方向分类不变。L02两分支的故障注入、时间参数及验收断言不变，本轮无需重跑。Adapter、HY2、X runner/delivery、L delivery 均不修改。
+
+仅执行 L01：
+
+```bash
+set -o pipefail
+bash scripts/p07-external-tap-lifecycle-deliver.sh pve:hy2-test \\
+    /tmp/github-actions-artifact-16258009559.zip L01 \\
+    2>&1 | tee /tmp/hy2-p07-L01-r3.log
+```
+
+预期 Data quiet confirmed、Idle observation DATA=0 / HELLO与ACK各至少7、post-idle B→A/A→B RAW及双向DF Ping PASS、L01 exit 0与完整清理。当前R03尚未目标实机验收；若失败先根据新字段识别背景帧，不调整Adapter。

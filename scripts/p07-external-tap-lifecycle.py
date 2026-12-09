@@ -196,8 +196,14 @@ with socket.socket(socket.AF_PACKET,socket.SOCK_DGRAM,socket.htons(0x0800)) as s
         payload=data[ihl+8:ihl+length]
         event="HELLO" if (sp,dp)==(19001,19002) and payload==b"DTQTAP01" else (
             "ACK" if (sp,dp)==(19002,19001) and payload==b"DTQACK01" else "DATA")
-        print(json.dumps({"event":event,"mono":time.monotonic(),"source":sp,
-                          "destination":dp,"bytes":len(payload)}),flush=True)
+        record={"event":event,"mono":time.monotonic(),"source":sp,
+                "destination":dp,"bytes":len(payload)}
+        if event=="DATA" and len(payload)>=14:
+            etype=struct.unpack_from("!H",payload,12)[0]
+            record["ethertype"]=f"0x{etype:04x}"
+            if etype==0x0800 and len(payload)>=34 and payload[14]>>4==4:
+                record["ipv4_protocol"]=payload[23]
+        print(json.dumps(record),flush=True)
 """
 
 def rows(item):
@@ -296,6 +302,24 @@ def pause(item):
         return line.split()[1] in ("T","t")
     wait_for(stopped,2,"SIGSTOP process state")
     print("SIGSTOP confirmed",p.pid,flush=True)
+
+def wait_data_quiet(monitor,seconds=3,limit=15):
+    # Observe ordinary data, not HELLO/ACK. Bound the settling phase;
+    # never retry or discard traffic within the formal idle window.
+    entered=time.monotonic()
+    deadline=entered+limit
+    while True:
+        require_live(monitor)
+        now=time.monotonic()
+        last=max([entered]+[x["mono"] for x in observe(monitor,"DATA")])
+        if now>=deadline:
+            raise RuntimeError("ordinary data did not settle before idle window")
+        if now-last>=seconds:
+            print("Data quiet confirmed",json.dumps({"elapsed":now-entered,
+                  "quiet_seconds":now-last,"last_data_or_entry":last,
+                  "mono":now}),flush=True)
+            return
+        time.sleep(.05)
 
 def idle_window(monitor,seconds):
     start_at=time.monotonic()
@@ -403,6 +427,9 @@ try:
             require_live(a,b,client,server,monitor)
             single_session(server,client)
             if case_id=="L01":
+                wait_data_quiet(monitor)
+                require_live(a,b,client,server,monitor)
+                single_session(server,client)
                 c=idle_window(monitor,75)
                 if c["HELLO"]<7 or c["ACK"]<7:
                     raise RuntimeError("insufficient periodic control exchanges")
