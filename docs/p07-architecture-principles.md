@@ -1,0 +1,24 @@
+# HY2-DTQ 二层隧道工作原理与架构决策 v0.1
+
+2026-12-09 用户确认：原理与功能研究项目以 Python 参考实现及可重复验收为交付，不选择下一代语言，不以吞吐、CPU、内存、资源优化为目标。选择持久 TAP 作为目标使用模式，后续可研究 veth。Adapter 仅负责本地网络接入和 Session 适配，Linux 系统负责设备生命周期；先验证已有原型，按实际缺口修订。
+
+## 原版 Hysteria 的 UDP Session 软状态
+
+原版 Hysteria 采用通用 UDP 代理模式，而不是专门用于长期存在的二层隧道，因此 UDP Session 采用类似 NAT 的软状态管理机制：**有活动就保留，没有活动达到一定时间就回收。**
+
+UDP Socket 本身不会仅因空闲而关闭。默认 server Outbound 在 session 需要实际出站通信时使用 net.ListenUDP("udp",nil)，由操作系统动态分配端口；绑定端口在该 socket 存续时保持。HY2 的 UDP Session 管理器周期检查活动时间，空闲超时后关闭对应出站 socket。后续 session 建立时可能取得不同端口，并非每发一包必然改变，也不保证新端口必然不同。固定 v2.14.0 源码： [server/config.go](https://github.com/HyNetworks/hysteria/blob/c2b181e0b0e72b077e4b0b7297735af14d1f9929/core/server/config.go)、[server/udp.go](https://github.com/HyNetworks/hysteria/blob/c2b181e0b0e72b077e4b0b7297735af14d1f9929/core/server/udp.go)、[app/internal/forwarding/udp.go](https://github.com/HyNetworks/hysteria/blob/c2b181e0b0e72b077e4b0b7297735af14d1f9929/app/internal/forwarding/udp.go)。服务端与客户端转发默认空闲60s；服务端允许2..600s，0使用默认而非永久保留。两向活动刷新相应计时。QUIC keepalive 默认10s，[client/config.go](https://github.com/HyNetworks/hysteria/blob/c2b181e0b0e72b077e4b0b7297735af14d1f9929/core/client/config.go)，与特定UDP session保活是不同层次。
+
+本地 A Adapter 127.0.0.1:19001、HY2 Client Forwarding :19002、B Adapter :19003 为固定配置；只有 B 观察到的 HY2 outbound 回程端口随 socket 生命周期可能变化。对长期二层隧道，Adapter 用 HELLO/ACK（每10s）建立/维持会话并学习回程端点；30s 未收到有效控制消息明确失败。正常运行不需要反复发现端点。L01 R03 75s无普通帧、同一Session；L02.02 临时12s idle + 15s暂停导致SessionID 1→2、peer 38066→55881、原TAP及进程保留。默认30s控制超时早于60s session idle，不能将缩短参数的结果外推为任意断线自动恢复。详见 P07 实测记录。HELLO/ACK 仅适用于隔离单peer本地实验，没有独立本地认证，不修改 HY2 协议，不保证可靠重传。
+
+## 目标职责边界
+
+- Linux：Persistent TAP、Bridge、MTU、地址、权限、未来可选veth拓扑；设备独立于Adapter进程。veth不能直接用TUNSETIFF接入，若直接适配需另研究AF_PACKET等接口。
+- Python Adapter：打开已有 TAP fd、Ethernet Frame↔UDP Datagram、HELLO/ACK、回程学习、控制失效。设备存续不等于carrier或数据面可用。当前冻结程序仍具有create-if-missing语义，不能称为attach-only；L02.03先验证原样接入持久设备，按缺口决定后续接口。
+- 原版 HY2：UDP Session、Datagram及分片重组、QUIC、认证加密。外部服务管理可在后续研究启动/停止/恢复，但不假定已经验证。
+- 当前文件屏障只用于共享文件系统的隔离实验；独立实例协调需L04验证。L03研究QUIC/进程中断，L04独立部署，F01原理与功能结项。新语言、效率、资源、吞吐优化留给下一个项目。
+
+## uBridge 选型审核结论
+
+固定 GNS3/ubridge v1.3.3，提交 a0ceba278173a629f299fd48424310d2b27c51a3（2026-11-30）。源码审核：nio_tap.c 支持接入既有 TAP、保留外部MTU；hypervisor_tap.c 有独立TUNSETPERSIST管理；nio_udp.c 使用connect固定peer、send/recvfrom不取发送者地址，无本项目HELLO/ACK、保活及动态peer机制；nio.h/nio.c 提供send/recv/free编译期抽象；ubridge.c 双向relay线程与pthread_cancel/join，新增NIO需要并发状态与取消安全；hypervisor_bridge.c 可停/换NIO/启动；parse.c/Makefile可扩展配置及构建。nio_unix.c 支持UNIX datagram，可以分离自研session适配，但引入额外组件与启动/停止耦合。原版也有持久TAP、carrier、swap、relay测试，未在本测试床编译/运行或核查该提交CI结果。源码基线：[上游固定版本](https://github.com/GNS3/ubridge/tree/a0ceba278173a629f299fd48424310d2b27c51a3)。
+
+用户决定不引入 uBridge 或其他额外隧道组件，不进行衍生开发：所需适配业务已少且有Python实测参考，优先保持最小自研边界。这不意味着其他协议普遍缺乏成熟endpoint roaming，只是与HY2本地适配边界并不直接匹配。此次选型研究结束，除明确功能缺口外不再扩展对照组。

@@ -43,3 +43,7 @@ bash scripts/p07-external-tap-deliver.sh REMOTE:INSTANCE \
 ```
 
 交付脚本固定 ZIP/二进制 SHA256，记录 Adapter/runner 源码 hash，容器再验证 HY2 及 Adapter；仅临时目录。运行结束销毁进程、namespace、证书、认证和临时交付文件。首轮 2037ae9 实机 X01 PASS、X02 FAIL，见 [初始化时序故障记录](../results/P07/external-tap-startup-v0.1.md)。第二轮 d4c2673 实机 8/8 PASS，见 [功能验收记录](../results/P07/external-tap-functional-v0.1.md)。冻结 Adapter 与原功能 runner；用户确认先验证现有能力，再根据缺口修订。下一步 [生命周期专项](p07-external-tap-lifecycle.md)，不启动性能优化。
+
+## 后续架构决策
+
+上文非持久 TAP 为历史 P07-X 实测设计，不追溯修改；L01/L02.01/L02.02 已通过。目标使用模式改为外部管理 Persistent TAP，原 Python Adapter 保持冻结，L02.03 验证既有设备接入与生命周期解耦。见 [工作原理与架构决策](p07-architecture-principles.md) 和 [生命周期专项](p07-external-tap-lifecycle.md)。

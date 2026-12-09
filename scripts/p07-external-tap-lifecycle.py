@@ -12,7 +12,7 @@ import tempfile
 import time
 import uuid
 
-if len(sys.argv) != 5 or os.geteuid() != 0 or sys.argv[4] not in ("L01", "L02.01", "L02.02"):
+if len(sys.argv) != 5 or os.geteuid() != 0 or sys.argv[4] not in ("L01", "L02.01", "L02.02", "L02.03"):
     raise SystemExit("Usage (container root): p07-external-tap-lifecycle.py HYSTERIA ADAPTER ADAPTER_SHA256 CASE")
 case_id = sys.argv[4]
 FROZEN_ADAPTER = "77f5edea27d39a9bcafc7117e91151ae87d165179600e82e9c4a081bdfcd440b"
@@ -347,6 +347,69 @@ def adapter_summary(item,expected_exit,require_timeout=False):
     print("Adapter assertion",json.dumps(s),flush=True)
     return s
 
+def persistent_snapshot(left,right,label,expected=None,attached=False):
+    # Netlink data describes the correct network namespace; do not use sysfs.
+    result=[]
+    for ns in (left,right):
+        tap=query(ns,"link","show","dev","tap0")[0]
+        br=query(ns,"link","show","dev","br0")[0]
+        tuntap=subprocess.check_output(nsargs(ns,"ip","tuntap","show"),timeout=10).decode()
+        lines=[line for line in tuntap.splitlines() if line.startswith("tap0:")]
+        if len(lines)!=1 or not {"tap","persist"}.issubset(lines[0].split()[1:]):
+            raise RuntimeError("TAP is not persistent: "+tuntap)
+        if tap["mtu"]!=1500 or tap.get("master")!="br0" or "UP" not in tap["flags"]:
+            raise RuntimeError("persistent TAP topology changed")
+        if attached and "LOWER_UP" not in tap["flags"]:
+            raise RuntimeError("attached persistent TAP has no carrier")
+        ports=query(ns,"link","show","master","br0")
+        if {port["ifname"] for port in ports}!={"tap0","brp"}:
+            raise RuntimeError("persistent bridge membership changed")
+        stable={k:tap[k] for k in ("ifindex","ifname","mtu","address","master")}
+        stable["bridge_ifindex"]=br["ifindex"]
+        stable["bridge_address"]=br["address"]
+        stable["ports"]={port["ifname"]:port["ifindex"] for port in ports}
+        result.append(stable)
+        print("Persistent TAP observation",json.dumps({"stage":label,"ns":ns,
+              **stable,"flags":tap["flags"],"operstate":tap["operstate"],
+              "tuntap":lines[0]}),flush=True)
+    if expected is not None and result!=expected:
+        raise RuntimeError("persistent TAP identity or topology changed: "+label)
+    return result
+
+def restart_persistent_pair(root,left,right,generation,expected,server,client,monitor,peer):
+    # Each pair needs a new absent activation file. Never reuse the old barrier
+    # or open a second TAP queue while the prior pair is still alive.
+    activation=root/("data.g"+str(generation)+".enabled")
+    single_session(server,client)
+    require_live(server,client,monitor)
+    ack_before=len(observe(monitor,"ACK"))
+    b=start(right,root,"adapter-b-g"+str(generation),sys.executable,adapter,"server",
+            "--activate-file",activation)
+    ready(b,'"event": "TAP_CREATED"')
+    a=start(left,root,"adapter-a-g"+str(generation),sys.executable,adapter,"client",
+            "--activate-file",activation)
+    ready(a,'"event": "READY"')
+    ready(b,'"event": "READY"')
+    wait_for(lambda: len(observe(monitor,"ACK"))>ack_before,3,"fresh HELLO/ACK")
+    require_live(a,b,server,client,monitor)
+    persistent_snapshot(left,right,"g"+str(generation)+"-attached",expected,attached=True)
+    if events(b,"event","READY")[0]["peer"]!=peer:
+        raise RuntimeError("HY2 outbound peer changed despite retained session")
+    single_session(server,client)
+    activation.touch(exist_ok=False)
+    ready(a,'"event": "DATA_ENABLED"')
+    ready(b,'"event": "DATA_ENABLED"')
+    require_live(a,b,server,client,monitor)
+    print("Persistent Adapter pair activated",generation,
+          "PIDs",a[0].pid,b[0].pid,flush=True)
+    return a,b
+
+def persistent_raw(root,host_a,host_b,label,fill_b,fill_a):
+    # Distinct payloads for each generation prevent old queued RAW frames
+    # from satisfying the fresh receive assertion.
+    raw_case(root,host_b,host_a,"02:00:00:00:01:02",fill_b,label+"-B-to-A")
+    raw_case(root,host_a,host_b,"02:00:00:00:01:01",fill_a,label+"-A-to-B")
+
 rc=0
 try:
     with tempfile.TemporaryDirectory(prefix="dtq-lifecycle.",dir="/tmp") as tmp:
@@ -391,6 +454,13 @@ try:
             ready(client,"UDP forwarding listening")
             monitor=start(left,root,"control-monitor",sys.executable,"-c",MONITOR)
             ready(monitor,'"event": "MONITOR_READY"')
+            if case_id=="L02.03":
+                for ns in (left,right):
+                    nip(ns,"tuntap","add","dev","tap0","mode","tap")
+                attach(left,host_a,"02:00:00:00:01:01","10.201.0.1/24")
+                attach(right,host_b,"02:00:00:00:01:02","10.201.0.2/24")
+                persistent_initial=persistent_snapshot(left,right,"before-first-attach")
+                print("L02.03 T01 external persistent TAP creation: PASS",flush=True)
             activation = root / "data.enabled"
             b=start(right,root,"adapter-b",sys.executable,adapter,"server",
                     "--activate-file",activation)
@@ -400,8 +470,12 @@ try:
             ready(a,'"event": "READY"')
             ready(b,'"event": "READY"')
             print("P07-X01 Session HELLO/ACK: PASS",flush=True)
-            attach(left,host_a,"02:00:00:00:01:01","10.201.0.1/24")
-            attach(right,host_b,"02:00:00:00:01:02","10.201.0.2/24")
+            if case_id=="L02.03":
+                persistent_snapshot(left,right,"first-attach",persistent_initial,attached=True)
+                print("L02.03 T02 attach existing TAP: PASS",flush=True)
+            else:
+                attach(left,host_a,"02:00:00:00:01:01","10.201.0.1/24")
+                attach(right,host_b,"02:00:00:00:01:02","10.201.0.2/24")
             for ns in (left,right,host_a,host_b):
                 show(ns)
             # Both adapters must still own their TAP descriptors. Check both
@@ -468,6 +542,69 @@ try:
                 no_taps(left,right)
                 single_session(server,client)
                 print("L02.01 PASS: both control timeouts, exit 1, TAP removed; HY2 session still open",flush=True)
+            elif case_id=="L02.03":
+                print("L02.03 T03 baseline exact RAW: PASS",flush=True)
+                original_peer=events(b,"event","READY")[0]["peer"]
+                print("Initial persistent Adapter PIDs",a[0].pid,b[0].pid,
+                      "HY2 peer",original_peer,flush=True)
+                wait_data_quiet(monitor)
+                require_live(a,b,server,client,monitor)
+                single_session(server,client)
+                for item in (a,b):
+                    stop(item)
+                    adapter_summary(item,0)
+                print("L02.03 T04 normal Adapter exits: PASS",flush=True)
+                persistent_snapshot(left,right,"after-normal-exit",persistent_initial)
+                print("L02.03 T05 TAP identity retained: PASS",flush=True)
+                print("L02.03 T06 detached carrier observed: PASS",flush=True)
+                a,b=restart_persistent_pair(root,left,right,2,persistent_initial,
+                                            server,client,monitor,original_peer)
+                print("L02.03 T07 reattach existing TAP: PASS",flush=True)
+                persistent_raw(root,host_a,host_b,"post-normal-exit",166,91)
+                ping_both(host_a,host_b)
+                require_live(a,b,server,client,monitor)
+                single_session(server,client)
+                print("L02.03 T08 L2 after normal restart: PASS",flush=True)
+                wait_data_quiet(monitor)
+                require_live(a,b,server,client,monitor)
+                # Same fault injection as L02.01; retain the system-owned TAP.
+                pause(a)
+                before=len(observe(monitor,"HELLO"))
+                before_ack=len(observe(monitor,"ACK"))
+                start_at=time.monotonic()
+                wait_for(lambda: b[0].poll() is not None,36,"B control timeout")
+                print("B exit after pause",time.monotonic()-start_at,flush=True)
+                adapter_summary(b,1,True)
+                require_live(a,server,client,monitor)
+                persistent_snapshot(left,right,"B-timeout-A-paused",persistent_initial)
+                if len(observe(monitor,"HELLO"))!=before or len(observe(monitor,"ACK"))!=before_ack:
+                    raise RuntimeError("unexpected control during pause")
+                time.sleep(max(0,31-(time.monotonic()-start_at)))
+                resume(a)
+                a[0].wait(timeout=5)
+                adapter_summary(a,1,True)
+                persistent_snapshot(left,right,"after-both-timeout",persistent_initial)
+                single_session(server,client)
+                print("L02.03 T09 control timeout retains TAP: PASS",flush=True)
+                a,b=restart_persistent_pair(root,left,right,3,persistent_initial,
+                                            server,client,monitor,original_peer)
+                persistent_raw(root,host_a,host_b,"post-control-timeout",167,92)
+                ping_both(host_a,host_b)
+                require_live(a,b,server,client,monitor)
+                single_session(server,client)
+                persistent_snapshot(left,right,"after-timeout-recovery",persistent_initial,attached=True)
+                print("L02.03 T10 L2 after timeout restart: PASS",flush=True)
+                wait_data_quiet(monitor)
+                for item in (a,b):
+                    stop(item)
+                    adapter_summary(item,0)
+                persistent_snapshot(left,right,"before-explicit-delete",persistent_initial)
+                single_session(server,client)
+                for ns in (left,right):
+                    nip(ns,"tuntap","del","dev","tap0","mode","tap")
+                no_taps(left,right)
+                print("L02.03 explicit system-owned TAP deletion: PASS",flush=True)
+                print("L02.03 PASS: persistent TAP identity retained across normal/timeout exits and reattach; L2 restored",flush=True)
             else:
                 # 12s > 10s heartbeat; 15s pause > 12s idle timeout but
                 # < 30s adapter timeout. Preserve TAP descriptors.

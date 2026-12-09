@@ -1,0 +1,7 @@
+# P07-L L01 最终验收 R03 v0.1
+
+2026-12-09；harness a3ad127dfe357d327d2ec055494541f5817564a8。用户提交控制台文本副本 23887 B，SHA256 c63d8e751e08b459ff57335c0e161db1cf74b72b349197e96ade4ae15d22fbb0（非 tee 日志本身）。runner SHA256 d2651366b0c9fc026921666ff8cd8f88b63d28f2cd249639b0014c04c704b41e；冻结 Adapter SHA256 77f5edea27d39a9bcafc7117e91151ae87d165179600e82e9c4a081bdfcd440b；原 HY2 SHA256 eb4d9a6a29a04a6c6324d7e557db37f8b59a1d634df8afedf7e2ce4e2d8e587c。语法、ZIP/二进制和 Adapter 校验 PASS。
+
+L01 默认 10/30/60s；X01/X02、双向基线 RAW PASS。静默确认耗时3.628081307s，连续3.020405901s；正式窗口75.000137094s，HELLO=7 ACK=7 DATA=0。窗口开始15256.250420897，最后背景帧15253.22859888。7次周期HELLO相对窗口开始5.989897/16.003832/26.017776/36.031452/46.045226/56.059196/66.073065s。服务端单一SessionID=1，B peer127.0.0.1:58309，未发生端口变化；UDP request至主动清理close约82.233336s。两端TAP ifindex [4,3]保持；空闲后B→A/A→B 1514 B RAW逐字节PASS，双向1472 B DF ping各2/2、0%丢包。两Adapter各tx/rx 9帧9234 B、hello/ack各9、peer_changes/invalid/unready_drop=0。全部进程exit0，四namespace及guest目录清理PASS，runner/delivery exit0。
+
+探针记录18个普通帧（每方向9）：4×54 B IPv4 protocol 2 IGMP（仅启动准备阶段），4×1514 B EtherType88b5 RAW，2×42 B ARP，8×1514 B IPv4 protocol1 ICMP；合计18468 B，与Adapter计数一致。另9对8 B HELLO/ACK，144 B控制载荷，不计入 Ethernet Frame。未解析IGMP消息类型，不推断R02两个帧的具体内容，只说明很可能同类。探针局限于A侧loopback；不是广义组播协议验收或无损保证。L01正式PASS，结合R02 L02.01/L02.02 PASS，已证实已测场景的保活、控制失效及UDP session重建功能。未证实QUIC中断重连、永久TAP或跨实例部署，后续专项另验。

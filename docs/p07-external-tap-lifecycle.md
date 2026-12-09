@@ -27,7 +27,7 @@ for CASE in L01 L02.01 L02.02; do
 done
 ```
 
-每项期望功能标记、四 namespace 清理、CASE exit 0、guest delivery cleanup 及 delivery exit 0。L02.01 两 Adapter exit 1 是预期且须由 runner 验证；不等同于 runner exit 1。暂停进程在异常清理时先 SIGCONT，再终止并删除 namespace；任何清理错误均保留失败。R02 已通过 L02.01 / L02.02；L01 待严格空闲窗口与恢复功能回归，日志为最终判定依据。无资源/性能阈值，不触发新二进制构建。
+每项期望功能标记、四 namespace 清理、CASE exit 0、guest delivery cleanup 及 delivery exit 0。L02.01 两 Adapter exit 1 是预期且须由 runner 验证；不等同于 runner exit 1。暂停进程在异常清理时先 SIGCONT，再终止并删除 namespace；任何清理错误均保留失败。L02.01 / L02.02 已于 R02 通过；L01 于 R03 通过。L02.03 单独验收。无资源/性能阈值，不触发新二进制构建。
 ## R01 首轮观测器故障与修订
 
 445b022 三个用例均在初始 single_session/same_quic 断言处提前退出，未进入正式生命周期窗口。固定 HY2 app/cmd/root.go 的 zap OutputPaths/ErrorOutputPaths 均为 stderr，原 rows() 仅读取 stdout；本次改为独立解析两个流中的完整 JSON 行（保留各流内顺序），区分零连接日志、额外连接事件及真实断开。使用用户原始日志在本地复现 stderr 布局、排除清理事件后回放三组初始断言，均通过；缺失/额外连接/断开负向断言仍拒绝，末尾未完成 JSON 忽略。见 [首轮记录](../results/P07/external-tap-lifecycle-r01-v0.1.md)。不修改 Adapter、拓扑、监控器、实验参数及验收门槛；正式回归待实机执行。
@@ -47,4 +47,32 @@ bash scripts/p07-external-tap-lifecycle-deliver.sh pve:hy2-test \\
     2>&1 | tee /tmp/hy2-p07-L01-r3.log
 ```
 
-预期 Data quiet confirmed、Idle observation DATA=0 / HELLO与ACK各至少7、post-idle B→A/A→B RAW及双向DF Ping PASS、L01 exit 0与完整清理。当前R03尚未目标实机验收；若失败先根据新字段识别背景帧，不调整Adapter。
+预期 Data quiet confirmed、Idle observation DATA=0 / HELLO与ACK各至少7、post-idle B→A/A→B RAW及双向DF Ping PASS、L01 exit 0与完整清理。R03 实机已通过，见 [L01 最终记录](../results/P07/external-tap-lifecycle-r03-v0.1.md)。观察到的 54 B 帧确认为 IPv4 IGMP，未进一步解析消息类型。
+
+## L02.03 — Persistent TAP 生命周期解耦
+
+用户确认将 Persistent TAP 作为目标使用模式，Adapter 仅负责接入与适配；保留现有冻结 Python 原型，先验证 TUNSETIFF 接入既有持久 TAP，不增加 attach-only 或 TUNSETPERSIST 代码。原日志 TAP_CREATED 在本实验中代表 fd 已打开，不代表设备由 Adapter 创建。系统通过 ip tuntap add 在两个 Edge namespace 创建持久设备，先完成 MTU1500/Bridge/veth，再启动 Adapter。以 ip tuntap show 的 persist 标记及 netlink 快照确认身份，跨阶段比较 TAP ifindex/MAC/MTU/master、br0 ifindex/MAC 和端口 ifindex。Carrier/operstate 如实记录（接入时要求 UP/LOWER_UP，脱离时仅要求管理 UP 及身份保持），不假定设备存在等于可通信。
+
+| 子项 | 业务与判据 |
+|---|---|
+| T01 | 系统先创建 Persistent TAP、完成拓扑并记录基线 |
+| T02 | 原 Adapter 第一次接入，持久性与拓扑不变 |
+| T03 | 双向 1514 B RAW exact |
+| T04 | 双 Adapter 正常退出 0 |
+| T05 | TAP/bridge 身份及拓扑保留 |
+| T06 | 记录脱离后的 flags/operstate |
+| T07 | 启动第二代 Adapter，新的 activation file，接入原 TAP |
+| T08 | 新 payload 双向 RAW + MTU1500 DF Ping |
+| T09 | 同 L02.01 暂停 A，B 自然 timeout，恢复 A 后 timeout；两 exit 1，原 TAP 仍存在 |
+| T10 | 启动第三代 Adapter，接入原 TAP；新 payload 双向 RAW + Ping |
+
+整个测试保持原 10/30/60s 参数、同一个 HY2 QUIC connection、同一 UDP session 与原 B peer。三代 Adapter 无重叠，第三代恢复不是自动重启：由 harness 明确启动。正常退出及故障注入前沿用有界静默确认，避免背景流量干扰。每次重启使用新的不存在的 barrier，避免旧文件使冻结 Adapter 拒绝启动。新一代 B 先发正式 RAW，payload 与前代不同。末尾验证正常退出后持久设备仍存，再由系统显式 ip tuntap del 并确认消失；失败时仍由原 namespace 清理路径兜底。不改变原 L01/L02.01/L02.02 分支、Adapter 或 HY2。不要求 Carrier 脱离时必须呈现某特定值，记录实际值；不测试无 fd 时的队列保留、任意时长掉线或自动服务管理。独立部署与 L03 后续实施。
+
+```bash
+set -o pipefail
+bash scripts/p07-external-tap-lifecycle-deliver.sh pve:hy2-test \\
+    /tmp/github-actions-artifact-16258009559.zip L02.03 \\
+    2>&1 | tee /tmp/hy2-p07-L02.03-r1.log
+```
+
+当前仅完成实施，目标容器实测待执行。需要 T01–T10 PASS、显式删除、四 namespace/guest 清理和两个退出码 0；若失败先保留日志，不先修 Adapter。
