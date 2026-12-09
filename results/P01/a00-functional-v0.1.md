@@ -41,3 +41,7 @@ E02 左侧 veth-a 快照记录 NO-CARRIER/LOWERLAYERDOWN 及 linkdown route；�
 ## P01 收尾及后续
 
 P01.01 实机 TAP、P01.02–04 单元与 CLI 功能、P01.05 干净构建身份及交付、P01.06 实机 A00 均已通过。保留测试分支及原构建证据；main 回归为独立仓库集成检查。下一阶段 A01 使用同一 dtq 与固定 Hysteria 原版二进制，设计隔离的 UDP forwarding 端到端验证；不改上游，不引入性能研究。注意 UDP forwarding 会话由客户端首个数据报建立，服务端回程目的地址取决于实际转发 socket；需先核对并建立明确会话预热与回程路径，不能直接把 A00 固定 peer 参数套入 A01。
+
+## main 集成回归
+
+main 与 test/p01-functional 快进至 1b138fd09be6aa8465a3b1440c44c090bc858c00。Run [48259030177](https://github.com/SiliCAT/hy2-test/actions/runs/48259030177)，job 148147886922 全步骤 success；实际日志 vcs.revision=1b138fd09be6aa8465a3b1440c44c090bc858c00 / vcs.modified=false、双工与缺帧负向 PASS、包 hash 检查 PASS。此次审核基于工作流日志，未独立下载 main 新产物；P01.06 与后续 A01 沿用已实机验收的第二轮固定二进制。P01 结项。

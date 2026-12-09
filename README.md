@@ -10,8 +10,8 @@ Hysteria 2 Datagram Transport Qualification（二层网络数据流承载能力�
 
 - E00：实验基础设施功能性验收通过（2026-12-09），参见 [E00 摘要](docs/experiment-infrastructure.md)。
 - P00：B01–B06 已通过首次资格审查（Run 48247691153）；Go 1.26.12 与两套依赖基线已归档，新增跨轮次锁定校验，测试分支及 main 回归均通过（Run 48249583518 / 48249904501）。B07 实机准入、环境身份及首轮功能参数审核完成；不设置额外资源保护，P00 结项。参见 [P00](docs/source-baseline.md) 与 [构建验收记录](results/P00/build-qualification-v0.1.md)。
-- P01：TAP 基础设施、A00 构建及 E01/E02 实机功能验收通过（9/9 用例、15,000 个唯一有效数据报）；见 [P01 实机验收](results/P01/a00-functional-v0.1.md)。main 构建回归另行确认。
-- P02–P04：面向 TAP 的必要 Datagram 功能验证待实施；下一步 A01 原版 Hysteria UDP Forwarding；P05 性能/资源研究延后；P06 传输准入、P07 TAP 最小实现与端到端功能验收待实施，参见 [研究计划](docs/research-plan.md)。
+- P01：TAP 基础设施、A00 构建及 E01/E02 实机功能验收通过（9/9 用例、15,000 个唯一有效数据报）；见 [P01 实机验收](results/P01/a00-functional-v0.1.md)。main 构建回归 Run 48259030177 通过。
+- P02–P04：面向 TAP 的必要 Datagram 功能验证待实施；A01 原版 Hysteria UDP Forwarding 实施入口见 [A01](docs/p02-a01.md)，目标实机验收待执行；P05 性能/资源研究延后；P06 传输准入、P07 TAP 最小实现与端到端功能验收待实施，参见 [研究计划](docs/research-plan.md)。
 
 ## 原则
 
