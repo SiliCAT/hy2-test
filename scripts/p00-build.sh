@@ -37,7 +37,7 @@ event() {
 begin() { stage=$1; event START; }
 finish() { event PASS; }
 
-# Qualification only: tolerate checksum additions from Go, not source or version changes.
+# Qualification only: allow added checksums and lossless workspace checksum deduplication.
 # Retain exact added lines for review before freezing the final build baseline.
 audit_checksums() {
     local phase=$1
@@ -74,6 +74,16 @@ def parse(data, name):
     return entries
 
 report = []
+deduplicated = []
+# go.work.sum supplements the member modules' go.sum files. Only allow a
+# redundant workspace line to disappear if an identical checksum remains
+# in a tracked member go.sum both before and after the Go commands.
+member_sums = [p for p in files if p.endswith("/go.sum")]
+member_before = {
+    p: parse(subprocess.check_output(["git", "show", f"HEAD:{p}"]), p)
+    for p in member_sums
+}
+member_after = {p: parse(pathlib.Path(p).read_bytes(), p) for p in member_sums}
 for name in files:
     original = subprocess.check_output(["git", "show", f"HEAD:{name}"])
     current = pathlib.Path(name).read_bytes()
@@ -83,8 +93,18 @@ for name in files:
         continue
     before, after = parse(original, name), parse(current, name)
     for key, checksum in before.items():
-        if after.get(key) != checksum:
-            raise SystemExit(f"{name}: removed or replaced checksum for {key}")
+        if after.get(key) == checksum:
+            continue
+        if key in after:
+            raise SystemExit(f"{name}: replaced checksum for {key}")
+        copies = [
+            p for p in member_sums
+            if member_before[p].get(key) == checksum
+            and member_after[p].get(key) == checksum
+        ]
+        if name != "go.work.sum" or not copies:
+            raise SystemExit(f"{name}: removed checksum without identical retained member copy for {key}")
+        deduplicated.append(f"{name}\t{key[0]} {key[1]} {checksum}\t{','.join(copies)}")
     for key in sorted(after.keys() - before.keys()):
         report.append(f"{name}\t{key[0]} {key[1]} {after[key]}")
     snapshot = root / f"checksums-{phase}" / name
@@ -93,7 +113,10 @@ for name in files:
 output = "\n".join(report) + ("\n" if report else "")
 (root / f"checksum-additions-{phase}.tsv").write_text(output, encoding="utf-8")
 print(output, end="")
-print(f"Checksum audit {phase}: {len(report)} additive entries; no source, manifest version, or existing checksum changes")
+removed = "\n".join(deduplicated) + ("\n" if deduplicated else "")
+(root / f"checksum-deduplicated-{phase}.tsv").write_text(removed, encoding="utf-8")
+print(removed, end="")
+print(f"Checksum audit {phase}: {len(report)} additive entries; {len(deduplicated)} redundant workspace entries removed; no source, manifest version, or checksum value changes")
 PY
 }
 
@@ -276,7 +299,7 @@ if [[ "$component" == hysteria ]]; then
     pkg="$work/package"
     mkdir -p "$pkg/bin"
     cp build/hysteria-linux-{amd64,arm64} "$pkg/bin/"
-    cp "$evidence"/{source.txt,go-version.txt,build-policy.txt,buildinfo-amd64.txt,buildinfo-arm64.txt,dependencies-before.sha256,dependencies-qualified.sha256,dependencies-after.sha256,checksum-additions-b03.tsv,module-graph.json,runtime-scope.txt} "$pkg/"
+    cp "$evidence"/{source.txt,go-version.txt,build-policy.txt,buildinfo-amd64.txt,buildinfo-arm64.txt,dependencies-before.sha256,dependencies-qualified.sha256,dependencies-after.sha256,checksum-additions-b03.tsv,checksum-deduplicated-b03.tsv,module-graph.json,runtime-scope.txt} "$pkg/"
     # Tar preserves executable bits when the outer Actions artifact is a ZIP.
     (
         cd "$pkg"

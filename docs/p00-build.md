@@ -1,6 +1,6 @@
 # P00 构建资格审查工作流 v0.1
 
-状态：首轮 Run 48246388832 在 B03 发现 Hysteria go.work.sum、sing-quic go.sum 的哈希变化；B01/B02 通过，B06 失败证据上传成功，B04/B05 未执行。以下为针对该失败的候选修订，等待回归与审阅；不是 P00 已完成的声明。
+状态：首轮 Run 48246388832 在 B03 发现 Hysteria go.work.sum、sing-quic go.sum 的哈希变化。第二轮 Run 48247101920：sing-quic B01–B06 通过（18 条 checksum 新增，amd64/arm64 库编译成功，hysteria2 无原版测试文件）；Hysteria B03 因两条 workspace checksum 被删除而失败。两轮均成功上传诊断证据。以下为 Workspace 去重的针对性修订，待第三轮回归；不是 P00 已完成的声明。
 
 ## 固定输入
 
@@ -20,7 +20,7 @@
 | B05 | amd64 version/help、双架构 ELF 与 Go Build Info、依赖和源码最终检查、打包与 SHA256；ARM64 未执行；sing-quic 无独立二进制 |
 | B06 | 两个 job 分别上传证据（失败也尝试上传），Hysteria 仅成功才上传发行包；Artifacts 30 天 |
 
-不执行上游全部集成测试；不启动外部服务；不创建 P01 adapter。sing-quic 无测试文件时记录实际清单及 Go 输出，不计作测试用例通过。B03 仅允许 Go 在临时工作副本内增加格式有效的 checksum 条目；原有条目不得删除、替换或产生冲突，go.mod/go.work 和其他源文件不得变化。保留原始 SHA256、实际 checksum 文件、增量表与完整 Git diff，保持 GOSUMDB 和 go mod verify。B05 必须复核 B03 后的清单哈希及 Module Graph 完全相同；若 B04 引入新变化，则失败并留证。新增条目仅作为候选，必须人工审核并冻结后才准入正式 P00，不自动 tidy 或升级。首次日志未展示具体 checksum 行，因此不预先断言只有新增。退出清理优先使用 go clean -modcache，必要时仅对私有临时缓存恢复写权限。
+不执行上游全部集成测试；不启动外部服务；不创建 P01 adapter。sing-quic 无测试文件时记录实际清单及 Go 输出，不计作测试用例通过。B03 允许 Go 在临时工作副本内增加格式有效的 checksum 条目；唯一允许的删除是 go.work.sum 中的冗余条目，且必须证明完全相同的 module/version/hash 在同一个已跟踪的成员 go.sum 中原本存在并在审核时保留。普通 go.sum 条目不得删除，任何既有 checksum 值不得替换或产生冲突，go.mod/go.work 和其他源文件不得变化。保留原始 SHA256、实际 checksum 文件、新增表、去重表（含保留副本的文件路径）与完整 Git diff，保持 GOSUMDB 和 go mod verify。B05 必须复核 B03 后的清单哈希及 Module Graph 完全相同；若 B04 引入新变化，则失败并留证。新增条目仅作为候选，必须人工审核并冻结后才准入正式 P00，不自动 tidy 或升级。第二轮 Hysteria diff 实测新增 35 条、删除 2 条；删除的 github.com/rogpeppe/go-internal v1.9.0/go.mod 与 golang.org/x/term v0.45.0/go.mod 在固定 Commit 的 app/go.sum 中均有完全相同的 h1 值。此为可验证的无损去重，不是放行任意删除。退出清理优先使用 go clean -modcache，必要时仅对私有临时缓存恢复写权限。
 
 ## 触发
 
