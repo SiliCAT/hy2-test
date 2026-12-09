@@ -12,7 +12,7 @@ import tempfile
 import time
 import uuid
 
-if len(sys.argv) != 5 or os.geteuid() != 0 or sys.argv[4] not in ("L01", "L02.01", "L02.02", "L02.03", "L03.01.01", "L03.01.02", "L03.02", "L03.03", "L03.02.01", "L03.02.02"):
+if len(sys.argv) != 5 or os.geteuid() != 0 or sys.argv[4] not in ("L01", "L02.01", "L02.02", "L02.03", "L03.01.01", "L03.01.02", "L03.02", "L03.03", "L03.02.01", "L03.02.02", "L03.02.03"):
     raise SystemExit("Usage (container root): p07-external-tap-lifecycle.py HYSTERIA ADAPTER ADAPTER_SHA256 CASE")
 case_id = sys.argv[4]
 FROZEN_ADAPTER = "77f5edea27d39a9bcafc7117e91151ae87d165179600e82e9c4a081bdfcd440b"
@@ -544,6 +544,22 @@ def server_restart_probe(root,left,right,host_a,host_b,expected,a,b,server,clien
               "server_connects":len(events(server,"msg","client connected"))}),flush=True)
         raise RuntimeError("server restart observation incomplete within 65s")
     require_live(server,client,monitor)
+    if case_id=="L03.02.03":
+        # A timing observation, not a performance threshold or proof of
+        # the actual QUIC timer reset event. The prior 30s runs are the
+        # fixed baseline; do not retry until a desired number appears.
+        eof_wall_elapsed=(eofs[0]["time"]-wall_ms)/1000
+        baseline=[39.9865200,39.9841169]
+        print("QUIC idle contrast result",json.dumps({
+              "client_max_idle_seconds":20,
+              "baseline_client_max_idle_seconds":30,
+              "baseline_eof_wall_elapsed_seconds":baseline,
+              "eof_wall_elapsed_seconds":eof_wall_elapsed,
+              "eof_advance_vs_baseline_seconds":[x-eof_wall_elapsed for x in baseline],
+              "post_fault_hello_relative_seconds":[x["mono"]-fault for x in observe(monitor,"HELLO")[h0:]],
+              "post_fault_ack_relative_seconds":[x["mono"]-fault for x in observe(monitor,"ACK")[ack0:]],
+              "adapter_timeout_roles":sorted(exits),
+              "native_recovery":recovered}),flush=True)
     if recovered:
         persistent_snapshot(left,right,"server-restart-native-recovery",expected,attached=True)
         persistent_raw(root,host_a,host_b,"post-native-recovery",169,94)
@@ -603,7 +619,7 @@ def server_restart_probe(root,left,right,host_a,host_b,expected,a,b,server,clien
                 adapter_summary(item,0)
             print("L03.02.02 explicit Adapter restart and demand reconnect: PASS",flush=True)
         else:
-            print("L03.02.01 live Client detected old session loss; no new request: PASS",flush=True)
+            print(case_id,"live Client detected old session loss; no new request: PASS",flush=True)
     require_live(server,client,monitor)
     persistent_snapshot(left,right,"server-restart-before-delete",expected)
     for ns in (left,right):
@@ -734,6 +750,16 @@ try:
                         "tls":{"sni":"dtq.invalid","ca":str(cert),"insecure":False},"lazy":False,
                         "udpForwarding":[{"listen":"127.0.0.1:19002","remote":"127.0.0.1:19003","timeout":idle}]}
             }
+            if case_id=="L03.02.03":
+                # Change only the Client's advertised QUIC idle timeout.
+                # The Server remains at 30s; the negotiated idle timeout
+                # is expected to be the smaller nonzero value, 20s.
+                cfg["client"]["quic"]={"maxIdleTimeout":"20s"}
+                print("QUIC idle contrast configuration",json.dumps({
+                    "client_max_idle":"20s","server_max_idle_default":"30s",
+                    "expected_negotiated_idle":"20s","client_keepalive_default":"10s",
+                    "adapter_heartbeat":"10s","adapter_timeout":"30s",
+                    "udp_idle":idle}),flush=True)
             for role,c in cfg.items():
                 p=root/(role+".yaml")
                 p.write_text(json.dumps(c))
@@ -792,7 +818,7 @@ try:
             raw_pair(root,host_a,host_b,"baseline")
             require_live(a,b,client,server,monitor)
             single_session(server,client)
-            if case_id in ("L03.02.01","L03.02.02"):
+            if case_id in ("L03.02.01","L03.02.02","L03.02.03"):
                 server,client=server_restart_probe(root,left,right,host_a,host_b,persistent_initial,
                                                    a,b,server,client,monitor)
             elif case_id.startswith("L03."):

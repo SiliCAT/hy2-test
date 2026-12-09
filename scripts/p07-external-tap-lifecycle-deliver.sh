@@ -2,12 +2,12 @@
 # Deploy frozen HY2/Adapter and run exactly one lifecycle case.
 set -Eeuo pipefail
 if [[ $# != 3 ]]; then
-    echo "Usage: $0 REMOTE:INSTANCE HY2_ZIP L01|L02.01|L02.02|L02.03|L03.01.01|L03.01.02|L03.02|L03.03|L03.02.01|L03.02.02" >&2
+    echo "Usage: $0 REMOTE:INSTANCE HY2_ZIP L01|L02.01|L02.02|L02.03|L03.01.01|L03.01.02|L03.02|L03.03|L03.02.01|L03.02.02|L03.02.03" >&2
     exit 2
 fi
 instance=$1
 case_id=$3
-case "$case_id" in L01|L02.01|L02.02|L02.03|L03.01.01|L03.01.02|L03.02|L03.03|L03.02.01|L03.02.02) ;; *) exit 2;; esac
+case "$case_id" in L01|L02.01|L02.02|L02.03|L03.01.01|L03.01.02|L03.02|L03.03|L03.02.01|L03.02.02|L03.02.03) ;; *) exit 2;; esac
 [[ "$instance" =~ ^[a-zA-Z0-9_-]+:[a-zA-Z0-9_-]+$ ]]
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 printf 'Harness commit: '

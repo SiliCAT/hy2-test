@@ -71,3 +71,5 @@ L01 R03、L02.01/L02.02 R02 正式 PASS。用户选择 Persistent TAP 独立设�
 L02.03 R02 10/10 PASS，确定 Persistent TAP 架构可使用冻结 Python Adapter。L03 分为 L03.01.01 短时 underlay 丢包、L03.01.02 长时丢包至 QUIC 失效、L03.02 Server 重启、L03.03 Client 重启；按 [生命周期规范](p07-external-tap-lifecycle.md) 独立验收。未实测前不宣称恢复成功。
 
 L03 R01 3/4 PASS；仅Server重启L03.02原25s观察失败，归档不改判。新L03.02.01/02分别验证运行期失效检测、无请求对照及显式Adapter重启触发原Client重连。原参数、TAP、Adapter/HY2冻结，已通过用例不重复。后续根据证据决定是否需QUIC idle单变量对照，再进入L04。
+
+L03.02.01/02 R01 2/2 PASS：Server重启的原生检测、原Client按需重连及持久TAP恢复已验证。新增L03.02.03仅Client QUIC maxIdleTimeout 30→20s单变量原理对照，不改变其他配置、Adapter与二进制，不以速度设门槛。对照后收尾L03、进入L04；自动服务重启尚未验证。见生命周期规范及实测记录。

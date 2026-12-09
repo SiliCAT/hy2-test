@@ -110,3 +110,9 @@ R01 L03.01.01/L03.01.02/L03.03 PASS，不重复；L03.02 在25s post-fault ACK�
 | L03.02.02 | 独立重复相同故障；若原Adapter均自然timeout且运行期EOF已观测，先3s无请求对照，再显式启动新Adapter，保持原HY2 Client，记录新请求/ClosedError/新QUIC/ACK，双向RAW/Ping及TAP身份；若原Adapter已自然恢复，验收原进程RAW/Ping并明确未覆盖timeout/restart分支 |
 
 65s为观测上限不是恢复SLA；30s Adapter timeout与60s UDP idle/30s QUIC idle/10s QUIC keepalive仍为原参数。每个用例先等周期ACK对齐故障起点，打印wall_ms/mono锚点，旧Server优雅退出、新Server同地址/证书启动，始终检查旧Client与新Server/monitor存活。运行期EOF必须发生于Client未被清理时；EOF只是UDP接收循环失效的可见证据，不直接证明QUIC关闭原因或准确时刻。自然恢复替代路径不是双timeout后重接入的证明。被动窗口检查A侧本地转发socket的全部监控记录及两端连接事件，3s无流量不代表永久无重连。新连接须有新Server UDP request与Client count2，SessionID可复用；不强制新端口不同、不强制每次第一HELLO都失败（可能原Adapter已触发ClosedError）。保留原Adapter和原HY2，按实际结果再决定是否有必要做仅改变quic.maxIdleTimeout的对照；不修改StatelessResetKey或增加新协议。完整实测待执行。
+
+### L03.02.01 / L03.02.02 R01 最终实测与 L03.02.03 对照
+
+两项均 PASS：默认参数下两次运行期 EOF wall delta 39.9865200 / 39.9841169s（runner观测40.025266 / 40.015567s），两端Adapter约30s自然退出；3s无请求窗口无新连接。第二项保留Client进程，显式重启Adapter，首HELLO connection closed，第二HELLO触发count2、新Server UDP request、新ACK，双向RAW/Ping通过；TAP身份保留、清理PASS。详见 [实测记录](../results/P07/external-tap-server-restart-r01-v0.1.md)。功能性Server重启恢复已经验证，原25s FAIL保留，自动重启仍待L04。
+
+L03.02.03 复用 L03.02.01 的同一观测函数、同一Server重启方式、同一65s上限和3s被动窗口，只增加 Client YAML 中 quic.maxIdleTimeout: 20s；Server配置仍使用默认30s。固定 HY2 v2.14.0 app/cmd/client.go mapstructure maxIdleTimeout → core/client/config.go 合法范围4..120s → core/client/client.go QUIC config；Server同样默认30s。依据 RFC9000 §10.1，协商有效idle期望20s（较小非零值，另受PTO规则约束）；Client keepAlivePeriod配置默认10s不变，但不保证底层实际PING发送时刻不变。Adapter 10/30s、UDP 60s、原版二进制/Adapter及其他用例均冻结。新用例不显式重启Adapter，若原Adapter自然恢复则照原函数验收RAW/Ping；若自然退出则只检测EOF与无请求窗口。输出 QUIC idle contrast configuration/result，保留 wall anchor、原始EOF、monotonic HELLO/ACK及相对基线的差值、自然退出角色。预期EOF约30s（相对40s提前约10s），不是硬性通过条件，不重试追求数值；若偏离则如实解释。只说明超时参数对检测时间的因果影响及是否支持10+idle假设，不能单凭该对照证明精确QUIC timer重置或Stateless Reset原因。无需重跑基线，若未来需要更多证据另议。目标容器尚未实测。
