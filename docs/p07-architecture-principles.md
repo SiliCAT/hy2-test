@@ -33,3 +33,7 @@ R02 10/10 PASS，外部创建的持久 TAP 在三代原 Adapter 正常/超时退
 ### Server 重启的实测边界与超时原理
 
 L03.02.01/02 均通过：Server约24ms完成重启（runner观测），Adapter约30s先自然退出，原Client仍运行时EOF约40s（两次wall delta39.9865200/39.9841169s）。保留原Client、原Persistent TAP，3s无请求无重连，显式启动新Adapter后第一次HELLO connection closed、第二次HELLO count2+新ACK；双向RAW/Ping恢复。无需自行管理QUIC或修改Adapter，服务自动重启留L04。依据 [RFC9000 §10.1](https://datatracker.ietf.org/doc/html/rfc9000#section-10.1)，QUIC idle使用双方较小非零值，成功接收包或自最后成功接收后首次ack-eliciting发送可刷新计时（PTO下限另计）。约40s与10s后首次发送+30s idle吻合但尚未观测精确计时器。L03.02.03仅改Client maxIdleTimeout20s，观察EOF差异；不作恢复时延优化或凭空认定reset token原因。[专项实测](../results/P07/external-tap-server-restart-r01-v0.1.md)。
+
+### 配置值与最终有效 QUIC 参数：ChromeParrot
+
+L03.02.03 Client配置idle20s、Server默认30s，运行期EOF仍39.974069s。固定依赖源码核查发现HY2默认ChromeParrot启用，quic-go config.go 将idleTimeout覆盖为chromeMaxIdleTimeout=30s。配置层允许20s不等于最终实际生效20s；依据源码原协商仍30s，与实测吻合。ChromeParrot还固定若干stream/data window、stream count、initial packet size与通告参数，不能把通告值等同应用payload上限。固定quic-go提交2895f039137a405a34cffbcb27510ad31717d89a，详见 [实测记录及源码链接](../results/P07/external-tap-quic-idle-r01-v0.1.md)。该版本实际计时 deadline=max(last received,first ack-eliciting send after last receive)+max(negotiated idle,3*PTO)，keepAliveInterval=min(config KeepAlivePeriod,idle/2)，发送时另有PTO下限。约40s与首次后续发送约10s+30s吻合；尚无内部timer/握手捕获。L03.02.04仅改变Server idle20s，保持Client默认ChromeParrot，检验协商较小值的时间效应，不涉及优化。前述L03.02.03有效20s预测已被源码纠正。

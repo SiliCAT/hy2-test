@@ -12,7 +12,7 @@ import tempfile
 import time
 import uuid
 
-if len(sys.argv) != 5 or os.geteuid() != 0 or sys.argv[4] not in ("L01", "L02.01", "L02.02", "L02.03", "L03.01.01", "L03.01.02", "L03.02", "L03.03", "L03.02.01", "L03.02.02", "L03.02.03"):
+if len(sys.argv) != 5 or os.geteuid() != 0 or sys.argv[4] not in ("L01", "L02.01", "L02.02", "L02.03", "L03.01.01", "L03.01.02", "L03.02", "L03.03", "L03.02.01", "L03.02.02", "L03.02.03", "L03.02.04"):
     raise SystemExit("Usage (container root): p07-external-tap-lifecycle.py HYSTERIA ADAPTER ADAPTER_SHA256 CASE")
 case_id = sys.argv[4]
 FROZEN_ADAPTER = "77f5edea27d39a9bcafc7117e91151ae87d165179600e82e9c4a081bdfcd440b"
@@ -560,6 +560,23 @@ def server_restart_probe(root,left,right,host_a,host_b,expected,a,b,server,clien
               "post_fault_ack_relative_seconds":[x["mono"]-fault for x in observe(monitor,"ACK")[ack0:]],
               "adapter_timeout_roles":sorted(exits),
               "native_recovery":recovered}),flush=True)
+    if case_id=="L03.02.04":
+        # Compare with all three prior observations, not a target SLA.
+        # Negotiated idle is a source-derived expectation, not a qlog result.
+        eof_wall_elapsed=(eofs[0]["time"]-wall_ms)/1000
+        baseline=[39.9865200,39.9841169,39.97406884765625]
+        print("QUIC idle contrast result",json.dumps({
+              "server_max_idle_seconds":20,
+              "client_max_idle_default_seconds":30,
+              "expected_negotiated_idle_seconds":20,
+              "baseline_cases":["L03.02.01","L03.02.02","L03.02.03"],
+              "baseline_eof_wall_elapsed_seconds":baseline,
+              "eof_wall_elapsed_seconds":eof_wall_elapsed,
+              "eof_advance_vs_baseline_seconds":[x-eof_wall_elapsed for x in baseline],
+              "post_fault_hello_relative_seconds":[x["mono"]-fault for x in observe(monitor,"HELLO")[h0:]],
+              "post_fault_ack_relative_seconds":[x["mono"]-fault for x in observe(monitor,"ACK")[ack0:]],
+              "adapter_timeout_roles":sorted(exits),
+              "native_recovery":recovered}),flush=True)
     if recovered:
         persistent_snapshot(left,right,"server-restart-native-recovery",expected,attached=True)
         persistent_raw(root,host_a,host_b,"post-native-recovery",169,94)
@@ -760,6 +777,16 @@ try:
                     "expected_negotiated_idle":"20s","client_keepalive_default":"10s",
                     "adapter_heartbeat":"10s","adapter_timeout":"30s",
                     "udp_idle":idle}),flush=True)
+            elif case_id=="L03.02.04":
+                # ChromeParrot pins Client idle to 30s. Change only the
+                # Server configuration relative to the original baseline.
+                # Both the original and restarted Server use this config.
+                cfg["server"]["quic"]={"maxIdleTimeout":"20s"}
+                print("QUIC idle contrast configuration",json.dumps({
+                    "client_max_idle_default":"30s","client_chrome_parrot_default":True,
+                    "server_max_idle":"20s","expected_negotiated_idle":"20s",
+                    "client_keepalive_default":"10s","adapter_heartbeat":"10s",
+                    "adapter_timeout":"30s","udp_idle":idle}),flush=True)
             for role,c in cfg.items():
                 p=root/(role+".yaml")
                 p.write_text(json.dumps(c))
@@ -818,7 +845,7 @@ try:
             raw_pair(root,host_a,host_b,"baseline")
             require_live(a,b,client,server,monitor)
             single_session(server,client)
-            if case_id in ("L03.02.01","L03.02.02","L03.02.03"):
+            if case_id in ("L03.02.01","L03.02.02","L03.02.03","L03.02.04"):
                 server,client=server_restart_probe(root,left,right,host_a,host_b,persistent_initial,
                                                    a,b,server,client,monitor)
             elif case_id.startswith("L03."):

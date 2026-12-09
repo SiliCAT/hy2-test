@@ -73,3 +73,5 @@ L02.03 R02 10/10 PASS，确定 Persistent TAP 架构可使用冻结 Python Adapt
 L03 R01 3/4 PASS；仅Server重启L03.02原25s观察失败，归档不改判。新L03.02.01/02分别验证运行期失效检测、无请求对照及显式Adapter重启触发原Client重连。原参数、TAP、Adapter/HY2冻结，已通过用例不重复。后续根据证据决定是否需QUIC idle单变量对照，再进入L04。
 
 L03.02.01/02 R01 2/2 PASS：Server重启的原生检测、原Client按需重连及持久TAP恢复已验证。新增L03.02.03仅Client QUIC maxIdleTimeout 30→20s单变量原理对照，不改变其他配置、Adapter与二进制，不以速度设门槛。对照后收尾L03、进入L04；自动服务重启尚未验证。见生命周期规范及实测记录。
+
+L03.02.03 R01 观测PASS，EOF仍39.974069s；固定quic-go源码确认默认ChromeParrot覆盖Client idle为30s，原20s有效值假设不成立。L03.02.04相对默认基线仅Server idle30→20s，Client默认不变，保持ChromeParrot，继续原理验证；无性能门槛。历史实验保留，完成对照后评审L03收尾，进入L04。见 [实测及源码](../results/P07/external-tap-quic-idle-r01-v0.1.md)。
