@@ -19,11 +19,11 @@
 
 - [x] 固定 Hysteria Tag 及完整 commit；固定 sing-quic 完整 commit。
 - [x] 核查主要 go.mod、workspace 与 QUIC 依赖声明。
-- [ ] 对固定源码重新审核关键 UDP API、分片、队列、生命周期实现；区分 SRC 与 HYP。
+- [x] 对固定源码重新审核关键 UDP API、分片、队列、生命周期实现；参见 [源码审核底本 v0.1](source-audit.md)，区分 SRC 与 HYP；依赖内部路径及运行测试仍待补证。
 - [ ] 冻结实际 Go patch 版本、构建环境及 GOOS/GOARCH、CGO、flags；记录完整 module graph 与 go.sum 校验信息。
 - [ ] 构建原版 amd64 产物，保存构建日志、go version -m 与 SHA256；随后验证 ARM 构建。
 - [ ] 记录实验容器镜像 fingerprint、Incus 版本、CPU、内核、资源约束及独立网络校准参数。
-- [ ] 建立实验记录格式：运行 ID、实现/commit、工具及二进制校验、环境、变量、时间、计数、错误、原始证据及归因。
-- [ ] 冻结 T01–T04 首轮参数，并完成 P00 准入审核。
+- [x] 建立实验记录格式设计：参见 [构建与实验记录基线](experiment-baseline.md)；机器可读 schema 与实现待 P01。
+- [ ] 冻结 T01–T04 首轮参数，并完成 P00 准入审核；初始参数提案见 [构建与实验记录基线](experiment-baseline.md)。
 
 P01 开发前完成以上必要冻结；本文件不代表任何运行时验收。
