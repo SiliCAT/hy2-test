@@ -56,6 +56,34 @@ tar.gz SHA256: 98de44b3b65b0714964c7f74c5b0e84080dc77ddf2cce226f16cc052ddfc3689
 
 ## 未完成 / 准入范围
 
-- 新增跨轮次校验须经 main 回归；拒绝非法 checksum 删除/替换等独立负向测试待补充。
+- 新增跨轮次校验已通过测试分支及 main 回归（见下文）；拒绝非法 checksum 删除/替换等独立负向测试待补充。
 - B07 实机产物准入、环境补录、资源保护水位和 T01–T04 参数确认尚未完成。
 - ARM64 为交叉编译静态验收；sing-quic 为库编译；无 TAP、UDP 功能、性能或互操作结论。
+
+## C04–C05 正式回归与收尾（2026-12-09）
+
+| Run | Commit | 分支 | Hysteria | sing-quic |
+|---|---|---|---|---|
+| [48249583518](https://github.com/SiliCAT/hy2-test/actions/runs/48249583518) | c3b3d3acf1a44b91a630d28f362d40534cf20096 | test/p00-build | PASS | PASS |
+| [48249904501](https://github.com/SiliCAT/hy2-test/actions/runs/48249904501) | 同上 | main | PASS | PASS |
+
+测试分支回归成功后，main 从 60d99f9 快进到 c3b3d3a，无 merge commit。第五轮两 Job 148117432485（Hysteria）、148117432043（sing-quic）。B01–B06 全通过；两套均明确输出 Frozen dependency baseline: PASS；B03/B05 依赖文件与同轮原始 Module Graph 一致。Hysteria 35 新增、2 冗余去重，5 顶层测试及 14 子测试通过、0 失败/跳过；sing-quic 18 新增、0 去重，两架构库编译通过，hysteria2 无原版测试。两 Job exit-code=0，cache-cleanup.txt 为空。
+
+第五轮三份 Artifact 均实际下载、ZIP CRC 验证、SHA256 对照 GitHub 元数据通过；Hysteria tar.gz 外部校验及内部 SHA256SUMS 的 17 个文件均验证，二进制 mode 0755。两证据 ZIP 内 frozen-evidence.sha256 各项校验、B03/B05 清单及原始图一致性独立复核通过。归一化图 SHA256 仍为 Hysteria b1a8502a2ad25e0d21e7789285711d368e09a8bda28bb6ab4beb0af4822cdfa3、sing-quic 4e380457aa57d95031fad8eb1662fc95d5e6a8dd81503401dcc1389d6fb30a15。
+
+| Artifact | ID | bytes | SHA256 |
+|---|---:|---:|---|
+| [Hysteria binary ZIP](https://github.com/SiliCAT/hy2-test/actions/runs/48249904501/artifacts/16258009559) | 16258009559 | 17774536 | 47a7aa4e2e546f8dd624de48e1e8487263238fe1ea9455e4a0c7dce3190caf4c |
+| [Hysteria evidence ZIP](https://github.com/SiliCAT/hy2-test/actions/runs/48249904501/artifacts/16257583768) | 16257583768 | 209425 | b88a4b8b0a6fb2009da3bd2d37f32fd02c9ae6ae935ec62a64ed4d9c2037cb2b |
+| [sing-quic evidence ZIP](https://github.com/SiliCAT/hy2-test/actions/runs/48249904501/artifacts/16258710623) | 16258710623 | 45715 | 3bf5d9602be70e65d8852497ccca0f4f5d6d6ccd22e3a49963be110cd4911c18 |
+
+tar.gz SHA256：24b90e360f07f21472e91808c65374bd5ee34e7c4ba1c518b976cc88673df53c
+
+| 二进制 | bytes | SHA256 |
+|---|---:|---|
+| hysteria-linux-amd64 | 25170082 | eb4d9a6a29a04a6c6324d7e557db37f8b59a1d634df8afedf7e2ce4e2d8e587c |
+| hysteria-linux-arm64 | 23330978 | 45b8ab1fe3cedd92b756ca21d077e46e607ac06ac5e184d9185cc2c42522cc54 |
+
+第五轮作为 B07 候选交付基线。第三轮证据仍保留；两轮二进制 hash 不同，不宣称 bit-for-bit reproducibility。第五轮 Artifact 到期 2027-01-08，需独立归档。
+
+**B01–B06 / C01–C05：PASS，收尾完成。** 准予进入 B07；未执行目标 Incus 容器内二进制运行、ARM 实机验收、资源保护确认或正式 UDP 性能实验。此次收尾仅更新文档，不修改构建业务、锁定清单或上游代码。

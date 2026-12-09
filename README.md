@@ -9,7 +9,7 @@ Hysteria 2 Datagram Transport Qualification（二层网络数据流承载能力�
 ## 状态
 
 - E00：实验基础设施功能性验收通过（2026-12-09），参见 [E00 摘要](docs/experiment-infrastructure.md)。
-- P00：B01–B06 已通过首次资格审查（Run 48247691153）；Go 1.26.12 与两套依赖基线已归档，新增跨轮次锁定校验，main 回归待审阅。B07 实机准入及实验参数冻结仍待完成。参见 [P00](docs/source-baseline.md) 与 [构建验收记录](results/P00/build-qualification-v0.1.md)。
+- P00：B01–B06 已通过首次资格审查（Run 48247691153）；Go 1.26.12 与两套依赖基线已归档，新增跨轮次锁定校验，测试分支及 main 回归均通过（Run 48249583518 / 48249904501）。B07 实机准入及实验参数冻结仍待完成。参见 [P00](docs/source-baseline.md) 与 [构建验收记录](results/P00/build-qualification-v0.1.md)。
 - P01–P06：待实施，参见 [研究计划](docs/research-plan.md)。
 
 ## 原则

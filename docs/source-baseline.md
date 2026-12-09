@@ -1,6 +1,6 @@
 # P00 — 源码与实验基线冻结
 
-状态：进行中。2026-12-09 已完成 Run 48247691153 的 B01–B06 资格审查，独立下载复验三份 Artifact。实际 Go 1.26.12、源码和依赖候选基线已确认并锁入仓库，跨轮次锁定机制待 main 回归审阅；B07 实机准入未执行。详见 [验收记录](../results/P00/build-qualification-v0.1.md)。
+状态：进行中。2026-12-09 已完成 Run 48247691153 的 B01–B06 资格审查，独立下载复验三份 Artifact。实际 Go 1.26.12、源码和依赖候选基线已确认并锁入仓库，跨轮次锁定机制已通过测试分支及 main 回归；B07 实机准入未执行。详见 [验收记录](../results/P00/build-qualification-v0.1.md)。
 
 ## 上游源码身份（已确认）
 
@@ -22,7 +22,7 @@
 - [x] 对固定源码重新审核关键 UDP API、分片、队列、生命周期实现；参见 [源码审核底本 v0.1](source-audit.md)，区分 SRC 与 HYP；依赖内部路径及运行测试仍待补证。
 - [x] 确认实际 Go patch 版本、构建环境及 GOOS/GOARCH、CGO、flags；归档模块版本表、checksum 差异和完整归一化 Module Graph 哈希至 [p00-locks](../configs/p00-locks/)；原始 JSON 与完整校验文件保存在经独立复验的证据 Artifact。
 - [x] 构建原版 amd64 及 arm64 交叉产物、保存构建日志、go version -m 与 SHA256；sing-quic 两架构库编译通过。ARM 实机尚未执行。
-- [ ] main 回归：确认新增跨轮次依赖锁定检查和 B01–B06 全流程通过。
+- [x] main 回归：Run 48249904501，新增跨轮次依赖锁定检查和 B01–B06 全流程通过，三个 Artifact 独立下载复验通过。
 - [ ] 记录实验容器镜像 fingerprint、Incus 版本、CPU、内核、资源约束及独立网络校准参数。
 - [x] 建立实验记录格式设计：参见 [构建与实验记录基线](experiment-baseline.md)；机器可读 schema 与实现待 P01。
 - [ ] 冻结 T01–T04 首轮参数，并完成 P00 准入审核；初始参数提案见 [构建与实验记录基线](experiment-baseline.md)。

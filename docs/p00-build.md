@@ -1,6 +1,6 @@
 # P00 构建资格审查工作流 v0.1
 
-状态：第三轮 Run 48247691153 的 B01–B06 全部通过，三个 Artifact 均独立下载并验证。具体三轮记录见 [构建资格审查记录](../results/P00/build-qualification-v0.1.md)。跨轮次锁定检查已加入 B03，main 回归待审阅；不代表 P00 完成。
+状态：第三轮 Run 48247691153 的 B01–B06 全部通过，三个 Artifact 均独立下载并验证。具体三轮记录见 [构建资格审查记录](../results/P00/build-qualification-v0.1.md)。跨轮次锁定检查已加入 B03，测试分支 Run 48249583518 与 main Run 48249904501 均通过；main 三份 Artifact 独立复验通过；不代表 P00 完成。
 
 ## 固定输入
 
