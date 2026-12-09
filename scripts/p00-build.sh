@@ -222,6 +222,39 @@ go mod verify | tee "$evidence/module-verify-initial.txt"
 go list -m -json all | jq -s . > "$evidence/module-graph.json"
 audit_checksums b03 "${depfiles[@]}"
 sha256sum "${depfiles[@]}" > "$evidence/dependencies-qualified.sha256"
+# C02: compare with independently verified Run 48247691153.
+# Normalize only machine-specific absolute paths; preserve all other graph fields.
+python3 - "$evidence" <<'PY'
+import json
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+graph = json.loads((root / "module-graph.json").read_text(encoding="utf-8"))
+def normalize(value):
+    if isinstance(value, dict):
+        return {k: normalize(v) for k, v in value.items() if k not in ("Dir", "GoMod")}
+    if isinstance(value, list):
+        return [normalize(v) for v in value]
+    return value
+
+modules = sorted(map(normalize, graph), key=lambda m: m["Path"])
+(root / "module-graph-normalized.json").write_text(
+    json.dumps(modules, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n",
+    encoding="utf-8",
+)
+(root / "module-versions.tsv").write_text(
+    "".join(m["Path"] + "\t" + m.get("Version", "(main)") + "\n" for m in modules),
+    encoding="utf-8",
+)
+PY
+lock="$root/configs/p00-locks/$component"
+cp "$lock/evidence.sha256" "$evidence/frozen-evidence.sha256"
+(cd "$evidence"; sha256sum -c frozen-evidence.sha256)
+for name in dependencies-before.sha256 dependencies-qualified.sha256 checksum-additions-b03.tsv checksum-deduplicated-b03.tsv module-versions.tsv; do
+    cmp "$lock/$name" "$evidence/$name"
+done
+echo "Frozen dependency baseline: PASS ($component)"
 finish
 
 begin B04
@@ -299,7 +332,7 @@ if [[ "$component" == hysteria ]]; then
     pkg="$work/package"
     mkdir -p "$pkg/bin"
     cp build/hysteria-linux-{amd64,arm64} "$pkg/bin/"
-    cp "$evidence"/{source.txt,go-version.txt,build-policy.txt,buildinfo-amd64.txt,buildinfo-arm64.txt,dependencies-before.sha256,dependencies-qualified.sha256,dependencies-after.sha256,checksum-additions-b03.tsv,checksum-deduplicated-b03.tsv,module-graph.json,runtime-scope.txt} "$pkg/"
+    cp "$evidence"/{source.txt,go-version.txt,build-policy.txt,buildinfo-amd64.txt,buildinfo-arm64.txt,dependencies-before.sha256,dependencies-qualified.sha256,dependencies-after.sha256,checksum-additions-b03.tsv,checksum-deduplicated-b03.tsv,module-graph.json,module-graph-normalized.json,module-versions.tsv,frozen-evidence.sha256,runtime-scope.txt} "$pkg/"
     # Tar preserves executable bits when the outer Actions artifact is a ZIP.
     (
         cd "$pkg"

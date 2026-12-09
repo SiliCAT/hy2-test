@@ -9,6 +9,7 @@ on:
       - '.github/workflows/p00-build.yml'
       - '.go-version'
       - 'configs/p00-sources.sh'
+      - 'configs/p00-locks/**'
       - 'scripts/p00-build.sh'
   workflow_dispatch:
 
