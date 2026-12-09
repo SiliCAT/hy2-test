@@ -12,7 +12,7 @@ import tempfile
 import time
 import uuid
 
-if len(sys.argv) != 5 or os.geteuid() != 0 or sys.argv[4] not in ("L01", "L02.01", "L02.02", "L02.03", "L03.01.01", "L03.01.02", "L03.02", "L03.03"):
+if len(sys.argv) != 5 or os.geteuid() != 0 or sys.argv[4] not in ("L01", "L02.01", "L02.02", "L02.03", "L03.01.01", "L03.01.02", "L03.02", "L03.03", "L03.02.01", "L03.02.02"):
     raise SystemExit("Usage (container root): p07-external-tap-lifecycle.py HYSTERIA ADAPTER ADAPTER_SHA256 CASE")
 case_id = sys.argv[4]
 FROZEN_ADAPTER = "77f5edea27d39a9bcafc7117e91151ae87d165179600e82e9c4a081bdfcd440b"
@@ -477,6 +477,141 @@ def l03_start_pair(root,left,right,expected,monitor):
     print("L03 restarted Adapter PIDs",a[0].pid,b[0].pid,flush=True)
     return a,b
 
+def server_restart_probe(root,left,right,host_a,host_b,expected,a,b,server,client,monitor):
+    # Separate the default Adapter timeout from HY2's detection of the
+    # stale QUIC connection. Never stop the old Client to manufacture EOF.
+    print("L03.02 probe baseline PIDs",a[0].pid,b[0].pid,server[0].pid,client[0].pid,
+          "peer",events(b,"event","READY")[0]["peer"],flush=True)
+    wait_data_quiet(monitor)
+    ack0=fresh_control(monitor,a,b,server,client)
+    single_session(server,client)
+    h0=len(observe(monitor,"HELLO"))
+    fault=time.monotonic()
+    wall_ms=time.time_ns()/1e6
+    print("Server restart fault anchor",json.dumps({"mono":fault,"wall_ms":wall_ms}),flush=True)
+    old=server
+    stop(old)
+    if old[0].returncode!=0 or len(events(old,"msg","client disconnected"))!=1 or len(closed(old))!=1:
+        raise RuntimeError("old server shutdown not verified")
+    require_live(a,b,client,monitor)
+    server=start(right,root,"hy-server-restart",hy,"server","-c",root/"server.yaml",
+                 "--disable-update-check","--log-format","json","--log-level","debug")
+    ready(server,"server up and running")
+    print("L03 HY2 server restarted",old[0].pid,"->",server[0].pid,
+          "client unchanged",client[0].pid,"elapsed",time.monotonic()-fault,flush=True)
+
+    def forward_errors():
+        return [x for x in events(client,"msg","UDP forwarding error")
+                if x.get("addr")=="127.0.0.1:19001"]
+
+    # Observe a finite window while keeping the same Client and Server.
+    # A faster native recovery is a valid alternate outcome, not a reason
+    # to force an Adapter restart. The timeout branch must be natural.
+    deadline=fault+65
+    exits=set()
+    eof_seen=False
+    recovered=False
+    while time.monotonic()<deadline:
+        require_live(server,client,monitor)
+        for role,item in (("A",a),("B",b)):
+            if item[0].poll() is not None and role not in exits:
+                adapter_summary(item,1,True)
+                exits.add(role)
+                print("Observed Adapter timeout",json.dumps({"role":role,
+                      "pid":item[0].pid,"elapsed":time.monotonic()-fault}),flush=True)
+        eofs=[x for x in forward_errors() if x.get("error")=="EOF"]
+        if eofs and not eof_seen:
+            eof_seen=True
+            print("Observed live Client UDP EOF",json.dumps({"event":eofs[0],
+                  "elapsed":time.monotonic()-fault,"client_pid":client[0].pid}),flush=True)
+        if len(observe(monitor,"ACK"))>ack0 and not exits:
+            require_live(a,b)
+            quic_generation(server,client,1,2)
+            if not eof_seen:
+                raise RuntimeError("new QUIC without observed old UDP EOF")
+            recovered=True
+            print("Original Adapter pair recovered before timeout",flush=True)
+            break
+        if exits=={"A","B"} and eof_seen:
+            break
+        time.sleep(.05)
+    else:
+        print("Server restart observation deadline",json.dumps({
+              "elapsed":time.monotonic()-fault,"eof_seen":eof_seen,
+              "exits":sorted(exits),"hello_delta":len(observe(monitor,"HELLO"))-h0,
+              "ack_delta":len(observe(monitor,"ACK"))-ack0,
+              "client_connects":len(events(client,"msg","connected to server")),
+              "server_connects":len(events(server,"msg","client connected"))}),flush=True)
+        raise RuntimeError("server restart observation incomplete within 65s")
+    require_live(server,client,monitor)
+    if recovered:
+        persistent_snapshot(left,right,"server-restart-native-recovery",expected,attached=True)
+        persistent_raw(root,host_a,host_b,"post-native-recovery",169,94)
+        ping_both(host_a,host_b)
+        require_live(a,b,server,client,monitor)
+        quic_generation(server,client,1,2)
+        wait_data_quiet(monitor)
+        for item in (a,b):
+            stop(item)
+            adapter_summary(item,0)
+        print(case_id,"OUTCOME: native recovery; timeout/restart branch not exercised",flush=True)
+    else:
+        persistent_snapshot(left,right,"server-restart-adapters-exited",expected)
+        # With no senders, verify no new UDP traffic or connection in a
+        # fixed passive interval. This is a bounded observation, not proof
+        # of infinite quiescence.
+        passive_start=time.monotonic()
+        before=rows(monitor)
+        if len(events(client,"msg","connected to server"))!=1 or events(server,"msg","client connected"):
+            raise RuntimeError("unexpected QUIC recovery before explicit trigger")
+        time.sleep(3)
+        require_live(server,client,monitor)
+        if rows(monitor)!=before:
+            raise RuntimeError("local UDP traffic in passive interval")
+        if len(events(client,"msg","connected to server"))!=1 or events(server,"msg","client connected"):
+            raise RuntimeError("unexpected QUIC recovery without local request")
+        print("Passive no-request observation PASS",json.dumps({
+              "seconds":time.monotonic()-passive_start,"hello_delta":0,"ack_delta":0,
+              "client_connects":1,"new_server_connects":0}),flush=True)
+        print("L03.02 detection evidence",json.dumps({
+              "client_errors":forward_errors(),"client_udp_requests":events(client,"msg","UDP forwarding connect"),
+              "hello_delta":len(observe(monitor,"HELLO"))-h0,
+              "ack_delta":len(observe(monitor,"ACK"))-ack0}),flush=True)
+        if case_id=="L03.02.02":
+            trigger=time.monotonic()
+            before_hello=len(observe(monitor,"HELLO"))
+            before_ack=len(observe(monitor,"ACK"))
+            before_req=len(events(client,"msg","UDP forwarding connect"))
+            a,b=l03_start_pair(root,left,right,expected,monitor)
+            require_live(a,b,server,client,monitor)
+            quic_generation(server,client,1,2)
+            print("Server restart trigger evidence",json.dumps({
+                  "elapsed":time.monotonic()-trigger,
+                  "hello":observe(monitor,"HELLO")[before_hello:],
+                  "ack":observe(monitor,"ACK")[before_ack:],
+                  "udp_requests":events(client,"msg","UDP forwarding connect")[before_req:],
+                  "errors":forward_errors(),
+                  "new_peer":events(b,"event","READY")[0]["peer"],
+                  "client_pid":client[0].pid}),flush=True)
+            persistent_raw(root,host_a,host_b,"post-server-restart",170,95)
+            ping_both(host_a,host_b)
+            require_live(a,b,server,client,monitor)
+            quic_generation(server,client,1,2)
+            wait_data_quiet(monitor)
+            for item in (a,b):
+                stop(item)
+                adapter_summary(item,0)
+            print("L03.02.02 explicit Adapter restart and demand reconnect: PASS",flush=True)
+        else:
+            print("L03.02.01 live Client detected old session loss; no new request: PASS",flush=True)
+    require_live(server,client,monitor)
+    persistent_snapshot(left,right,"server-restart-before-delete",expected)
+    for ns in (left,right):
+        nip(ns,"tuntap","del","dev","tap0","mode","tap")
+    no_taps(left,right)
+    print(case_id,"PASS: server restart observation complete",flush=True)
+    return server,client
+
 def l03_case(root,left,right,host_a,host_b,expected,a,b,server,client,monitor):
     original_peer=events(b,"event","READY")[0]["peer"]
     print("L03 baseline PIDs",a[0].pid,b[0].pid,server[0].pid,client[0].pid,
@@ -657,7 +792,10 @@ try:
             raw_pair(root,host_a,host_b,"baseline")
             require_live(a,b,client,server,monitor)
             single_session(server,client)
-            if case_id.startswith("L03."):
+            if case_id in ("L03.02.01","L03.02.02"):
+                server,client=server_restart_probe(root,left,right,host_a,host_b,persistent_initial,
+                                                   a,b,server,client,monitor)
+            elif case_id.startswith("L03."):
                 server,client=l03_case(root,left,right,host_a,host_b,persistent_initial,
                                        a,b,server,client,monitor)
             elif case_id=="L01":

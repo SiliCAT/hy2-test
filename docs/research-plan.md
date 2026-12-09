@@ -69,3 +69,5 @@ A01 实机 9/9 PASS。用户确认优先验证外置 TAP↔UDP Adapter + 原版 
 L01 R03、L02.01/L02.02 R02 正式 PASS。用户选择 Persistent TAP 独立设备生命周期、Python Adapter 作为功能参考实现，不引入 uBridge；详见 [工作原理与架构决策](p07-architecture-principles.md)。先 L02.03 验证原冻结程序接入既有 TAP、正常/异常退出后的保留及重接入；再 L03 QUIC/进程中断、L04 独立实例启动、F01 功能与原理结项。未来 veth 接入按明确功能需求研究。性能/语言/资源优化属于下一个项目。既有验收范围和历史记录不改判，尚未实测项目不预先宣布通过。
 
 L02.03 R02 10/10 PASS，确定 Persistent TAP 架构可使用冻结 Python Adapter。L03 分为 L03.01.01 短时 underlay 丢包、L03.01.02 长时丢包至 QUIC 失效、L03.02 Server 重启、L03.03 Client 重启；按 [生命周期规范](p07-external-tap-lifecycle.md) 独立验收。未实测前不宣称恢复成功。
+
+L03 R01 3/4 PASS；仅Server重启L03.02原25s观察失败，归档不改判。新L03.02.01/02分别验证运行期失效检测、无请求对照及显式Adapter重启触发原Client重连。原参数、TAP、Adapter/HY2冻结，已通过用例不重复。后续根据证据决定是否需QUIC idle单变量对照，再进入L04。

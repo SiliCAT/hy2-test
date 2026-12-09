@@ -99,3 +99,14 @@ L02.03 R02 已正式 10/10 PASS，见 [实测记录](../results/P07/external-tap
 | L03.03 | 仅优雅停止并重启 HY2 Client | 保留 Server 和两个原 Adapter，观测旧连接关闭、新 Client QUIC/UDP request、新 ACK、L2 |
 
 12s/40s 是功能故障窗口，不是恢复 SLA。短时丢包与进程重启用例不自动重启 Adapter；若现有实现不能恢复，保留错误日志，分析实际缺口后另设恢复用例。长时丢包用例明确重启两 Adapter（非自动恢复），不重启 HY2。固定源码 [core/client/reconnect.go](https://github.com/HyNetworks/hysteria/blob/c2b181e0b0e72b077e4b0b7297735af14d1f9929/core/client/reconnect.go) 是按新 UDP()/TCP() 请求触发重连，ClosedError 可先使旧 client 失效，下次请求才重连；不假定原 Session 对象自动恢复。QUIC 重建后 SessionID 可复用，不能要求全局唯一。用 server/client 连接事件计数、最新 server UDP request 及 ACK/RAW 验证新一代；peer 端口变化非必需。观察 qdisc、控制计数、PID、持久 TAP 快照、真实 RAW/Ping；最后显式删除 TAP、清理全部进程和 namespace。若 netem/观测前置失败归类 harness 阻塞，不直接归咎 Adapter。目标实机尚未执行。
+
+### L03 R01 与 Server 重启专项
+
+R01 L03.01.01/L03.01.02/L03.03 PASS，不重复；L03.02 在25s post-fault ACK等待失败，保留原判定。见 [R01实测记录](../results/P07/external-tap-quic-r01-v0.1.md)。后续仅针对Server重启，新增两个独立用例，共用观测函数，原用例保持不变。
+
+| 用例 | 目标 |
+|---|---|
+| L03.02.01 | 默认参数，Server重启后延长自然观察至多65s；不重启Client/Adapter，不主动发额外探针；记录运行期UDP EOF、Adapter自然退出/原进程恢复；若双timeout，保留原TAP并追加3s无请求/无重连窗口 |
+| L03.02.02 | 独立重复相同故障；若原Adapter均自然timeout且运行期EOF已观测，先3s无请求对照，再显式启动新Adapter，保持原HY2 Client，记录新请求/ClosedError/新QUIC/ACK，双向RAW/Ping及TAP身份；若原Adapter已自然恢复，验收原进程RAW/Ping并明确未覆盖timeout/restart分支 |
+
+65s为观测上限不是恢复SLA；30s Adapter timeout与60s UDP idle/30s QUIC idle/10s QUIC keepalive仍为原参数。每个用例先等周期ACK对齐故障起点，打印wall_ms/mono锚点，旧Server优雅退出、新Server同地址/证书启动，始终检查旧Client与新Server/monitor存活。运行期EOF必须发生于Client未被清理时；EOF只是UDP接收循环失效的可见证据，不直接证明QUIC关闭原因或准确时刻。自然恢复替代路径不是双timeout后重接入的证明。被动窗口检查A侧本地转发socket的全部监控记录及两端连接事件，3s无流量不代表永久无重连。新连接须有新Server UDP request与Client count2，SessionID可复用；不强制新端口不同、不强制每次第一HELLO都失败（可能原Adapter已触发ClosedError）。保留原Adapter和原HY2，按实际结果再决定是否有必要做仅改变quic.maxIdleTimeout的对照；不修改StatelessResetKey或增加新协议。完整实测待执行。
