@@ -32,3 +32,5 @@ Run49520864455/job152459712348 全success，W01复测、W02/N06.E CLOSED，[证�
 [W03实测](../results/P07/w03-interface-regression-v0.1.md) Run49521822064 全七项success；W03 CLOSED。原harness/冻结ELF不变，控制/帧计数与Incus一致，背景帧有差异。后续[N07/W04草案](p07-n07-multiarch-plan.md)先处理新候选准入与ABI解耦，不提前改变现有固定hash工作流。
 
 N07.01新增候选模式，原冻结模式默认行为及原工作流不变；四入口仅参数化预期hash。独立build/test job与负向门禁见[p07-n07-multiarch-plan.md](p07-n07-multiarch-plan.md)，待CI。
+
+N07.01 [收尾](../results/P07/n07-candidate-admission-v0.1.md)；N07.02 双LP64架构候选matrix及W01架构门禁扩展待CI，32位暂不放行。

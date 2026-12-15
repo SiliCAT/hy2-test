@@ -115,3 +115,5 @@ W03原N06.I本地接口自动化迁移已准备，[工作流规范](workflow-net
 W03本地接口自动化CLOSED，[证据](../results/P07/w03-interface-regression-v0.1.md)；N07/W04 [多架构方案草案](p07-n07-multiarch-plan.md)待评审实施。
 
 N07.01候选准入实施完成待CI，原冻结和新构建两套amd64对照；后续N07.02多架构。
+
+N07.01 [CLOSED](../results/P07/n07-candidate-admission-v0.1.md)；N07.02 amd64/arm64原生构建/自动化回归矩阵已准备待CI。

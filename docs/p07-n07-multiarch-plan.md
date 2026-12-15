@@ -15,3 +15,7 @@
 ## N07.01 实施（amd64 对照，待CI）
 
 四份既有N06.I/E入口仅增加可选expected SHA256，省略仍使用原冻结值，显式空值/格式错误拒绝；shell复制前/后、Python独立复核均用同一外部预期值，不改变业务断言。原冻结工作流不改，push将触发其完整回归。新增独立候选工作流 p07-native-candidate-test.yml：build-amd64复用原N04构建脚本，构建端输出预期hash/source hash，candidate.json含schema/arch/ELF名称/size/commit/run/attempt/source identity，上传原产物及manifest；candidate-amd64依赖同run成功build，接收job outputs中的artifact id/digest及预期hash，下载确切ZIP，验证外层digest、成员/CRC、manifest、ELF哈希、元数据和静态ABI，当前checkout源码hash须一致。不是签名或外部供应链证明；信任同仓库构建job和GitHub传输。保留历史冻结Artifact路径及构建工作流，均不覆盖。新增负向错误hash/空值测试（验证器与shell执行前拒绝），正向执行完整W01/N06.I/E，分别归档。暂限定amd64；不改C、不改原N04编译脚本、不处理32位ABI、不发布Release、不合并main。首次CI待审核；新候选即使hash恰与历史一致也仍以独立构建身份验收，不宣称二进制必然不同。后续N07.02再处理arm64和重复代码收敛。
+
+## N07.01 CLOSED；N07.02 LP64 双架构实施
+
+[N07.01实测](../results/P07/n07-candidate-admission-v0.1.md) 双工作流全部PASS，新旧ELF字节相同。N07.02 将原候选调度改为matrix调用同一repo内 reusable workflow，每架构独立build/test job outputs及Artifact命名，避免matrix覆盖身份。amd64 Ubuntu24.04、arm64 Ubuntu24.04-arm，native执行；新增LP64构建脚本衍生原N04，严格UAPI编译及CLI，增加目标ifreq/ioctl/ELF静态断言。原N04脚本和冻结工作流保留；验证器显式arch/ELF machine，默认amd64。W01/P01.01仅放行x86_64/aarch64且64位小端Python，保留原ifreq探针与业务断言，以各架构build ABI静态断言及真实TAP试验佐证；不适用于32位。N06.I/E业务代码及C不改。两架构完整门禁、负向身份及冻结回归均待CI；不宣称ARMv5、真实目标部署或完全可复现。未发布Release。

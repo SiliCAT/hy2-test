@@ -49,7 +49,12 @@ import time
 def ip(*args):
     subprocess.run(["ip", *args], check=True)
 
-# Linux amd64 ifreq, IFF_TAP | IFF_NO_PI, nonpersistent descriptor.
+# Linux native LP64 little-endian ifreq; N07.02 checks target UAPI separately.
+import platform
+import sys
+assert platform.machine() in ("x86_64", "aarch64")
+assert struct.calcsize("P") == 8 and sys.byteorder == "little"
+# IFF_TAP | IFF_NO_PI, nonpersistent descriptor.
 fd = os.open("/dev/net/tun", os.O_RDWR | os.O_CLOEXEC)
 try:
     fcntl.ioctl(fd, 0x400454ca, struct.pack("16sH22x", b"tap0", 0x0002 | 0x1000))

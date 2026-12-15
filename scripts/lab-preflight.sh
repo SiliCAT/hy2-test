@@ -10,7 +10,9 @@ case "$mode" in core|topology) ;; *) exit 2;; esac
 for cmd in ip tc nsenter unshare python3 timeout readlink stat; do
     command -v "$cmd" >/dev/null || { echo "FAIL: missing $cmd" >&2; exit 1; }
 done
-test "$(uname -m)" = x86_64 # inherited P01.01 amd64 ioctl probe
+# Only native Linux LP64 little-endian architectures with matching UAPI.
+case "$(uname -m)" in x86_64|aarch64) ;; *) echo "FAIL: unsupported W01 architecture" >&2; exit 1;; esac
+python3 -c 'import struct,sys; assert struct.calcsize("P")==8 and sys.byteorder=="little"'
 uname -a
 cat /etc/os-release
 ip -V

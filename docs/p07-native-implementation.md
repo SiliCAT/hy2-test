@@ -59,3 +59,5 @@ W01 首次准入全PASS并CLOSED（[记录](../results/P07/w01-network-lab-v0.1.
 W03 本地自动化迁移CLOSED，[实测](../results/P07/w03-interface-regression-v0.1.md)。N07/W04 [多架构方案草案](p07-n07-multiarch-plan.md)已准备，先评审候选输入与跨架构ABI，再执行构建；未修改C及测试脚本。
 
 N07.01候选身份解耦及amd64新构建对照工作流已准备，待CI；C、原build脚本不变。
+
+N07.01 CLOSED；N07.02 [双架构候选](p07-n07-multiarch-plan.md)已准备，amd64/arm64原生构建及W01/N06.I/E待CI，C不变。
