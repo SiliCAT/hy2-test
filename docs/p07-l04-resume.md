@@ -158,3 +158,7 @@ N06/W01–W03 CLOSED。N07.01 [候选准入](p07-n07-multiarch-plan.md) 实施�
 ## 34. 当前断点（SandPlug N07.04.03 CLOSED）
 
 [ARMv5数据面](../results/P07/n07-target-armv5-data-v0.1.md) 四项PASS，LP64及冻结CI同步全PASS。下一步scripts/p07-n07-target-resource-run.sh BINARY silicat client|server（与p07-n07-target-resource.py同目录）；未READY/READY空闲/固定低速转发资源观察，逐角色实测。N07.04.04、arm64目标、N07.05/L04.03–05/F01待实施。
+
+## 35. 当前断点（SandPlug N07.04.04 CLOSED）
+
+[ARMv5资源](../results/P07/n07-target-armv5-resource-v0.1.md) 两角色全PASS，RSS52/PSS48/Anon12/Shmem40KiB共20个采样点一致，每角色1000对1514B帧，Adapter CPU1.571%单核，非完整HY2或极限性能。ARMv5 N07.04.01–04全部CLOSED。ARM64真实目标先现有p07-n07-target-preflight.sh及冻结候选；N07.05待正式归档（Artifact2027-01-14到期），Release需授权。L04.03–05、F01待实施。原C、脚本及main不变。

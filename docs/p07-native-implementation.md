@@ -73,3 +73,5 @@ N07.04.01 ARMv5 SandPlug [原生CLI](../results/P07/n07-target-armv5-preflight-v
 N07.04.02 [SandPlug控制面](../results/P07/n07-target-armv5-control-v0.1.md) CLOSED；N07.04.03复用N06.I/E、现有非root账户参数、独立ARMv5数据面runner待实机及LP64回归。C不变。
 
 N07.04.03 [ARMv5数据面及共享harness回归](../results/P07/n07-target-armv5-data-v0.1.md) CLOSED；N07.04.04独立低速资源观察脚本待实机。C不变。
+
+N07.04.04 [SandPlug资源基线](../results/P07/n07-target-armv5-resource-v0.1.md) CLOSED；ARMv5本地实机N07.04.01–04全PASS。ARM64目标预检、N07.05长期归档待实施；C及测试脚本不变。

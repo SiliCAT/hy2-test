@@ -43,3 +43,7 @@
 ## N07.04.03 CLOSED；N07.04.04资源专项
 
 [ARMv5四模式实测及LP64/冻结回归](../results/P07/n07-target-armv5-data-v0.1.md) 全PASS。新增p07-n07-target-resource-run.sh BINARY USER client|server及p07-n07-target-resource.py，不改C或共享N06.I/E。逐角色新netns，仅lo/Persistent TAP，原37960B hash，非root现有账号，单Python/单Adapter；无HY2/bridge/额外包/sysctl写入。阶段：未READY约5s、READY空闲约10s、1514B双向1000对逐帧相等、目标50对/s（各方向约0.606Mbit/s、不追赶突发），保留实际耗时/帧数/速率及控制消息。采样/proc/status及可用时smaps_rollup RSS/PSS/私有共享分类；/proc/stat进程utime/stime差值、CLK_TCK及真实wall时间，Adapter与harness分别记录单核等价CPU；计时含harness调度/采样，非极限吞吐或系统完整内存成本。16MiB入口门禁，采样点低于8MiB则中止（非连续监控/不保证无OOM）；100s外层保护。正常退出、计数及清理；两角色待实机，arm64真实目标仍待。
+
+## N07.04.04 ARMv5 CLOSED；下一阶段
+
+[SandPlug资源基线](../results/P07/n07-target-armv5-resource-v0.1.md)：20点RSS52/PSS48/Anon12/Shmem40KiB一致，VmHWM52KiB，双角色各1000对1514B帧逐字节正确，49.1对/s、约0.595Mbit/s/方向，Adapter单核CPU1.571%，Harness约8%。该负载及采样窗口限定结论，非峰值吞吐/长期泄漏/全系统成本；不修改已通过脚本。ARMv5目标本地N07.04.01–04 CLOSED；ARM64真实目标按原计划先用现有p07-n07-target-preflight.sh及冻结67208B候选做只读/native CLI准入（不等同已通过的Actions arm64）；按实机条件再决定数据及资源实验。N07.05先准备三架构正式归档、固定哈希和证据索引，短期Artifact到期2027-01-14，需在到期前独立保存；不未经授权发布Release。L04.03–05和F01未开始。
