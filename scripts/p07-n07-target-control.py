@@ -108,6 +108,8 @@ def run(binary, u, before, role):
                 assert peer.sendto(HELLO, addr) == len(HELLO)
                 second = receive(ACK, addr, 5)
                 elapsed = second - first
+            # Allow the last control datagram to be consumed before SIGTERM/SIGINT.
+            time.sleep(.5)
             observe_memory(p)
             assert p.poll() is None and identity(link()) == before
             sig = signal.SIGTERM if role == "client" else signal.SIGINT
