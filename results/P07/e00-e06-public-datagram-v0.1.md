@@ -82,7 +82,7 @@ E06.01 首包120.825ms，高于后续均值约108.106ms；不能归因为初始�
 
 ## 4. 固定源码与4072/4073 B边界
 
-2026-12-15 再次读取上游固定 commit：
+以下为前序讨论对上游固定 commit 的源码分析记录。归档时尝试通过 GitHub 连接重新读取该 commit 的上游文件未成功，因此不将本次归档表述为独立源码回读验证；实测 4072/4073 B 边界仍为直接证据：
 
 - [protocol/proxy.go](https://github.com/apernet/hysteria/blob/c2b181e0b0e72b077e4b0b7297735af14d1f9929/core/internal/protocol/proxy.go)：MaxUDPSize=4096，MaxDatagramFrameSize=1200；UDPMessage 头为4+2+1+1+varint(len(addr))+len(addr)，Serialize 检查总长，空间不足返回 -1。
 - [client/udp.go](https://github.com/apernet/hysteria/blob/c2b181e0b0e72b077e4b0b7297735af14d1f9929/core/client/udp.go)：NewUDP 为 SendBuf 分配 MaxUDPSize；Send 先尝试未分片消息，仅遇 DatagramTooLargeError 才按返回上限分片。
@@ -96,3 +96,5 @@ E06.01 首包120.825ms，高于后续均值约108.106ms；不能归因为初始�
 原版 HY2 在该公网路径上具有普通 Ethernet Frame（1514 B，不含 FCS）尺度的双向透明承载功能，零 Capability Server 的当前配置可实际转发。保持冻结 C Adapter 14–1514 B、TAP MTU1500，不扩大帧范围，不修改 HY2，不将本轮结果视为公网 TAP 验收。长度余量不等于路径 MTU 余量。
 
 E06.03.A 下一步提案：1514 B，10/50/100 pps，各约20s，分别200/1000/2000个 Datagram，允许多个在途；记录序号/完整性/往返丢失、乱序、重复、RTT分位数和两端资源。尚未编写或执行 runner；这是必要连续功能研究的低速探索，完整饱和、长期压力和性能优化依然遵循 research-plan 的独立后续项目边界，不新增性能准入门槛。E06.04 会话生命周期、E06.05 异常恢复、E07 公网 Adapter/TAP 集成待实施。无证据证明已完成 P07/F01 或 N07 ARM64目标验收。TF 仍暂停。
+
+2026-12-15 后续范围校准：本报告 E06.03.A 提案不再独立实施，现直接进入 [E07](../../docs/p07-e07-public-adapter.md)。历史数据和结论保留；HY2 专项仅由 Adapter 直接需求触发。
