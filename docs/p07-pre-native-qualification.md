@@ -22,3 +22,7 @@ URL: https://github.com/HyNetworks/hysteria/releases/download/app/v2.14.0/hyster
 独立UDP测试对端覆盖正确控制、错误/未知消息（长度14..1514的任意字节仍属于候选数据帧，不是未知控制码）、未ready帧、13/14/1514/1515B边界、超时、TERM/INT、peer约束。分别观察Adapter边界与Linux转发。MTU M01=1500已验收，M02=1400 RAW1414/DF1372，M03=1280 RAW1294/DF1252，M04=1500/1280 观察（非要求所有大帧通过），M05恢复1500并回归；仅实验设备运行期临时修改，保存基线/恢复检查、不改变冻结文件，遇失败停止且恢复。R03尚未实施。
 
 R01–R03 通过后评审独立接口规范与编译型实现；不预先宣称 C/Nim、多架构或OpenWrt已可用。不合并main。
+
+## R01 收尾、R02 实施（2026-12-15）
+
+[R01 实测](../results/P07/r01-official-hy2-v0.1.md) CLOSED。后续使用官方双端v2.14.0。R02 runner scripts/p07-r02-startup-acceptance.sh 由R01验收衍生，五个独立场景 client-first、server-first（首端12s未ready后启动对端）、client-timeout、server-timeout（自然exit1，显式新代接入并复用完整功能测试，覆盖.05）、peer-change（只重启HY2 Client、保留两端Adapter PID，观测PEER_CHANGED；如端口复用或无marker则仅记录未证实动态变化，R03独立UDP对端定向验证）。两端HY2先ready，未验证本地HY2延迟启动；留L04.04。临时unit无自动重启，沿用原配置及清理。R02尚未实机；R03未实施。

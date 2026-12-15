@@ -54,3 +54,7 @@ L04.00 PASS，L04.01 CLOSED，L04.02 CLOSED（[完整实测及冻结基线](../r
 ## 8. 当前断点（2026-12-15）
 
 L04.02 CLOSED。用户确认 [编译前 R01–R03 专项](p07-pre-native-qualification.md)：R01官方HY2替换，R02原型独立启动状态，R03接口/MTU边界。TAP MTU由系统部署层决定、14..1514B可变长度，不做协商。R01两个新增runner已准备，待实机日志；R02/R03尚未实施。musl静态为后续交付目标，语言未锁定；L04.03–05延后，不改旧Adapter/网络配方/main。第7节历史断点由本节取代。
+
+## 9. 当前断点（2026-12-15，R01收尾）
+
+[R01](../results/P07/r01-official-hy2-v0.1.md) CLOSED，官方/自编译三新增组合全部PASS。两端并列安装官方 hysteria-official-v2.14.0，原 hysteria 不变；后续优先官方。R02 runner 已提交，待实机，R03未实施。参见 [专项计划](p07-pre-native-qualification.md)。不改Python、HY2原二进制、networkd或main；编译语言未选，L04.03–05延后。
