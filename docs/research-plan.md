@@ -95,3 +95,5 @@ N02.03 已确定纯C+musl静态路线；[N03/N04原生候选与准入](p07-nativ
 N03候选已构建，N04 amd64准入CLOSED；[证据](../results/P07/n04-native-amd64-v0.1.md)，N05互通runner已准备，待实机。
 
 N05交叉互通CLOSED，[证据](../results/P07/n05-interoperability-v0.1.md)。N06.I/S/M/D完整等价性回归开始，先本地边界，后启动、MTU、多通道。
+
+N06.I本地原生接口CLOSED，[归档](../results/P07/n06-interface-v0.1.md)，N06.S启动/生命周期回归准备完成，待实机。

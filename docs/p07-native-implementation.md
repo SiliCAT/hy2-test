@@ -25,3 +25,7 @@ Run 49509325523/job 152419624833，工具链安装和脚本语法通过；musl 1
 ## N05 收尾与 N06 回归（2026-12-15）
 
 [N05实测](../results/P07/n05-interoperability-v0.1.md) CLOSED，三组全PASS。冻结同一42,656B候选继续N06，暂不改变C/Python/部署文件。按顺序：N06.I 本地接口复测（由已PASS R03.I衍生，固定业务端口19002、读取实际client bind，非root/零capability及exe身份，额外拒绝1515/2048/65507B UDP；13/14/64/1514边界，peer、未ready、正常信号、控制超时、TAP身份），N06.S 启动/超时及peer恢复（R02等价），N06.M MTU回归（R03.M等价），N06.D 双通道（N02.02等价）。后续再核定root、异常及动态端口碰撞等边界；本地超长UDP不代表超长TAP出站已覆盖。新增 scripts/p07-n06-interface.py 只接受已知hash的临时native二进制，需root测试工具，被测程序hy2-tap，HY2不启动。脚本待语法与实机验收；N06其余runner待准备，N07待实施。
+
+## N06.I 收尾与 N06.S 准备
+
+[N06.I实测](../results/P07/n06-interface-v0.1.md) CLOSED；两角色本地接口及超长UDP拒绝全部PASS，正常/超时退出、身份保留，未覆盖超长TAP出站。N06.S runner scripts/p07-n06-startup-acceptance.sh 从R02衍生，使用N05临时同端口配置与精确native hash；五组场景，HY2先启动，Adapter先后启动/超时/显式新代/仅HY2 client重启；检查实际exe、动态bind、退出码与原设备/config hash，完整L2复测。实际Peer端口变化若未出现仅记录观察，不宣称验证。新runner尚未语法或实机验收；HY2未启动时Adapter行为另在L04.04或额外边界验证。

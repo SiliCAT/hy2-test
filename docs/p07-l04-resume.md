@@ -90,3 +90,7 @@ L04.02 CLOSED；R01/R02/R03.I/R03.M全部CLOSED。[R03.M实测](../results/P07/r
 ## 17. 当前断点（N05 CLOSED）
 
 [N05三组互通](../results/P07/n05-interoperability-v0.1.md) 全PASS，原生候选及原部署不变。N06.I 本地边界验收脚本已准备，待实机；N06.S/M/D依序，N07多架构及L04.03–05正式部署待完成。第16节为历史断点。
+
+## 18. 当前断点（N06.I CLOSED）
+
+[N06.I](../results/P07/n06-interface-v0.1.md) 双角色全部PASS；同一原生二进制，C与Python均不修改。N06.S五场景runner已准备待实机，随后N06.M/D、额外边界、N07、L04.03–05。第17节为历史断点。
