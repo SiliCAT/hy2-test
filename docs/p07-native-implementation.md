@@ -37,3 +37,7 @@ Run 49509325523/job 152419624833，工具链安装和脚本语法通过；musl 1
 ## N06.M 收尾与 N06.D 准备
 
 [N06.M实测](../results/P07/n06-mtu-v0.1.md) 四组PASS，CLOSED；MTU部署层职责不变。N06.D runner scripts/p07-n06-dual-acceptance.sh 从N02.02衍生，仅dual模式、精确native hash、实际exe/权限/端口检查、原有主通道完整L2及12帧双通道交错隔离，新增每通道双向统计闭合门禁。临时第二TAP/Bridge与client配置，原配置不改；脚本待语法/实机。N06剩余边界及N07随后。
+
+## N06.D 收尾与 N06.E 额外边界
+
+[N06.D](../results/P07/n06-dual-v0.1.md) 全PASS，N06.I/S/M/D四项全部CLOSED。N06.E scripts/p07-n06-edge.py 专项：必须由unshare --net在新的只有lo的网络命名空间运行，校验与父netns不同；临时MTU4096独立TAP（无Bridge），两角色直接AF_PACKET注入1514/1515/2048/4096/1514，检查出站观测、UDP接收及精确计数；另测Server端口已占用、Client本地UDP监听延迟建立。collision模式仅在隔离netns调整ip_local_port_range至40000..40001，预检另一端口被占时bind(0)只得目标端口，验证候选退出1/无HELLO/无占用残留；目标被真实peer占用时另一端口可用。失败分支重试次数依据源码，非系统调用跟踪。恢复原范围；不改外部sysctl、原TAP/Bridge、HY2或C源码。测试local/collision可分开，若容器不允许unshare或sysctl写入，记录BLOCKED并换隔离环境，不在现有网络空间修改范围。脚本待语法/实机。真正HY2延迟启动仍归L04.04；高负载/阻塞/长期稳定性不宣称通过。

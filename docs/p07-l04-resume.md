@@ -102,3 +102,7 @@ L04.02 CLOSED；R01/R02/R03.I/R03.M全部CLOSED。[R03.M实测](../results/P07/r
 ## 20. 当前断点（N06.M CLOSED）
 
 [N06.M](../results/P07/n06-mtu-v0.1.md) 四组MTU全PASS；同一原生候选不变，N06.D双通道runner准备完成待实机。之后剩余边界审核、N07及L04.03–05。第19节为历史断点。
+
+## 21. 当前断点（N06.D CLOSED）
+
+[N06.D](../results/P07/n06-dual-v0.1.md) 双通道PASS，N06.I/S/M/D全部CLOSED。N06.E隔离边界runner准备完成，待实机（超长TAP、端口冲突及本地监听延迟），随后综合收尾及N07。原C/Python和部署不变。第20节为历史断点。
