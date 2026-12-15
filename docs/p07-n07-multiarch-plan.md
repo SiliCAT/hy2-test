@@ -11,3 +11,7 @@
 | N07.05 | 交付冻结 | 分架构证据、SHA256、构建配方与工具链版本、正式归档来源；按用户批准决定Release；不把Actions短期Artifact当永久档案 |
 
 先N07.01再新增架构；已有脚本的固定SHA256和P01.01/W01 amd64 ioctl假设是实际迁移点。C使用目标UAPI，非证明其他架构无需修订。保持相同业务断言，任何ABI调整独立审核，不降低N06门禁。不预先增加VLAN、性能优化、服务管理业务。资源观察记录与后续性能研究区分。L04.03–05、F01尚未开始。N04原Artifact到期2027-01-14，优先独立保存同hash产物；未授权发布Release或合并main。
+
+## N07.01 实施（amd64 对照，待CI）
+
+四份既有N06.I/E入口仅增加可选expected SHA256，省略仍使用原冻结值，显式空值/格式错误拒绝；shell复制前/后、Python独立复核均用同一外部预期值，不改变业务断言。原冻结工作流不改，push将触发其完整回归。新增独立候选工作流 p07-native-candidate-test.yml：build-amd64复用原N04构建脚本，构建端输出预期hash/source hash，candidate.json含schema/arch/ELF名称/size/commit/run/attempt/source identity，上传原产物及manifest；candidate-amd64依赖同run成功build，接收job outputs中的artifact id/digest及预期hash，下载确切ZIP，验证外层digest、成员/CRC、manifest、ELF哈希、元数据和静态ABI，当前checkout源码hash须一致。不是签名或外部供应链证明；信任同仓库构建job和GitHub传输。保留历史冻结Artifact路径及构建工作流，均不覆盖。新增负向错误hash/空值测试（验证器与shell执行前拒绝），正向执行完整W01/N06.I/E，分别归档。暂限定amd64；不改C、不改原N04编译脚本、不处理32位ABI、不发布Release、不合并main。首次CI待审核；新候选即使hash恰与历史一致也仍以独立构建身份验收，不宣称二进制必然不同。后续N07.02再处理arm64和重复代码收敛。

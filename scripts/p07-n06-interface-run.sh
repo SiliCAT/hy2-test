@@ -5,11 +5,18 @@ export LC_ALL=C
 unset PYTHONOPTIMIZE
 test "$(id -u)" = 0
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
-BIN=$(realpath -- "${1:?path to frozen native binary}")
+BIN=$(realpath -- "${1:?path to native binary}")
 role=${2:?client or server}
 case "$role" in client|server) ;; *) exit 2;; esac
+# Explicit candidate identity; omitted third argument retains frozen baseline.
+expected=${3-69c549119dd7ea9f4e9383ca05abae4e53ddabeff8566d33a8a10b7ba5c6a97f}
+if (( $# > 3 )) || [[ ! $expected =~ ^[0-9a-f]{64}$ ]]; then
+    echo "FAIL: invalid expected SHA256" >&2
+    exit 2
+fi
+printf 'Expected candidate SHA256: %s\n' "$expected"
 printf '%s  %s\n' \
-    69c549119dd7ea9f4e9383ca05abae4e53ddabeff8566d33a8a10b7ba5c6a97f \
+    "$expected" \
     "$BIN" | sha256sum -c -
 test -x "$BIN"
 # A 0755 file is not executable by the service user if a parent directory
@@ -36,7 +43,7 @@ install -o root -g root -m 0755 "$BIN" "$stage/hy2-adapter"
 chmod 0755 "$stage"
 BIN="$stage/hy2-adapter"
 printf '%s  %s\n' \
-    69c549119dd7ea9f4e9383ca05abae4e53ddabeff8566d33a8a10b7ba5c6a97f \
+    "$expected" \
     "$BIN" | sha256sum -c -
 namei -l "$BIN"
 runuser -u hy2-tap -- "$BIN" --help
@@ -46,7 +53,7 @@ before=$(cat /proc/sys/net/ipv4/ip_local_port_range)
 reserved=$(cat /proc/sys/net/ipv4/ip_local_reserved_ports)
 rc=0
 timeout --kill-after=5s 90s unshare --net -- \
-    bash -s -- "$parent" "$ROOT/scripts/p07-n06-interface.py" "$BIN" "$role" <<'EOF' || rc=$?
+    bash -s -- "$parent" "$ROOT/scripts/p07-n06-interface.py" "$BIN" "$role" "$expected" <<'EOF' || rc=$?
 set -Eeuo pipefail
 export LC_ALL=C
 test "$(readlink /proc/self/ns/net)" != "$1"
@@ -77,7 +84,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 ip -details -json link show dev tap0
 ip -details -json link show dev br-test
-python3 -u "$2" "$4" "$3"
+python3 -u "$2" "$4" "$3" --expected-sha256 "$5"
 EOF
 test "$(readlink /proc/self/ns/net)" = "$parent"
 test "$(cat /proc/sys/net/ipv4/ip_local_port_range)" = "$before"

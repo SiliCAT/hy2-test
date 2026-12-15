@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import pwd
+import re
 import signal
 import socket
 import subprocess
@@ -43,10 +44,10 @@ def idle():
     assert link("tap0")["master"] == "br-test"
     assert link("tap0")["linkinfo"]["info_slave_data"]["state"] == "disabled"
 
-def preflight():
+def preflight(expected_sha256):
     assert os.geteuid() == 0
     with open(BIN, "rb") as f:
-        assert hashlib.sha256(f.read()).hexdigest() == SHA
+        assert hashlib.sha256(f.read()).hexdigest() == expected_sha256, "candidate SHA256 mismatch"
     for port in (19000, 19001, 19002, 19003):
         assert not cmd("ss", "-H", "-uan", "sport", "=", ":" + str(port)), f"UDP conflict {port}"
     t = link("tap0")
@@ -260,9 +261,12 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("role", choices=("client", "server"))
     p.add_argument("binary")
+    p.add_argument("--expected-sha256", default=SHA)
     args = p.parse_args()
+    if not re.fullmatch(r"[0-9a-f]{64}", args.expected_sha256):
+        p.error("invalid expected SHA256")
     BIN = os.path.abspath(args.binary)
-    before = preflight()
+    before = preflight(args.expected_sha256)
     print("===== N06.I", args.role, "=====", flush=True)
     try:
         run(args.role, False)

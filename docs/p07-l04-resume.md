@@ -126,3 +126,7 @@ N06已CLOSED。W03[原N06.I自动化迁移](workflow-network-lab.md) runner及�
 ## 26. 当前断点（W03 CLOSED）
 
 [W03](../results/P07/w03-interface-regression-v0.1.md) 首轮工作流全部PASS，W01–W03 CLOSED，N06已CLOSED。下一步评审[N07/W04多架构方案](p07-n07-multiarch-plan.md)，先N07.01候选身份与测试入口，不提前重编译或改C。L04.03–05/F01待实施。第25节为历史断点。
+
+## 27. 当前断点（N07.01待CI）
+
+N06/W01–W03 CLOSED。N07.01 [候选准入](p07-n07-multiarch-plan.md) 实施：冻结及新候选双工作流，amd64独立构建/验证，四入口仅增加预期hash参数。等待两run及负向证据审核，不提前新增架构或改C。N07.02–05、L04.03–05、F01待实施。

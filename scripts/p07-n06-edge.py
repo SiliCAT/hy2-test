@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import pwd
+import re
 import signal
 import socket
 import subprocess
@@ -229,14 +230,17 @@ def main():
     p.add_argument("binary")
     p.add_argument("parent_netns", help="readlink /proc/self/ns/net before unshare")
     p.add_argument("mode", choices=("local", "collision", "all"))
+    p.add_argument("--expected-sha256", default=SHA)
     args = p.parse_args()
+    if not re.fullmatch(r"[0-9a-f]{64}", args.expected_sha256):
+        p.error("invalid expected SHA256")
     binary = os.path.abspath(args.binary)
     assert os.geteuid() == 0 and args.parent_netns.startswith("net:[")
     current = os.readlink("/proc/self/ns/net")
     assert current != args.parent_netns, "refuse to run in original network namespace"
     assert [l["ifname"] for l in json.loads(cmd("ip", "-json", "link", "show"))] == ["lo"], "not a fresh namespace"
     with open(binary, "rb") as f:
-        assert hashlib.sha256(f.read()).hexdigest() == SHA
+        assert hashlib.sha256(f.read()).hexdigest() == args.expected_sha256, "candidate SHA256 mismatch"
     print("N06.E isolated namespace", current, "parent", args.parent_netns, flush=True)
     cmd("ip", "link", "set", "lo", "up")
     cmd("ip", "tuntap", "add", "dev", TAP, "mode", "tap", "user", "hy2-tap")
