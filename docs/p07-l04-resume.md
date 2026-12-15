@@ -138,3 +138,7 @@ N06/W01–W03 CLOSED。N07.01 [候选准入](p07-n07-multiarch-plan.md) 实施�
 ## 29. 当前断点（N07.02 CLOSED；N07.03待CI）
 
 [N07.02](../results/P07/n07-lp64-native-v0.1.md) amd64 42656B、arm64 67208B原生功能均PASS；N07.03 [ARMv5交叉构建](p07-n07-multiarch-plan.md)准备，待首次CI ELF/ABI/QEMU CLI，真实TAP留N07.04。原C/LP64/部署不变，N07.05/L04.03–05/F01待实施。
+
+## 30. 当前断点（N07.03 首轮PASS；N07.03.A待CI）
+
+[ARMv5交叉构建](../results/P07/n07-armv5-cross-v0.1.md) 37960B、既定门禁PASS，候选ZIP已独立核验。发现Thumb-2属性，补充链接审计已准备，必须保持相同二进制hash；待日志审核再收尾N07.03。N07.04 ARMv5/arm64目标设备实测、N07.05正式交付、L04.03–05/F01待实施。原C、LP64和main不变。

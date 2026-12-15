@@ -23,3 +23,7 @@
 ## N07.02 CLOSED；N07.03 ARMv5 专项实施
 
 [N07.02](../results/P07/n07-lp64-native-v0.1.md) amd64/arm64原生构建和完整本地功能回归全部PASS，冻结回归及P01亦PASS。N07.03针对Pogoplug/Kirkwood选择OpenWrt 25.12.0 kirkwood/generic官方独立toolchain（非SDK），GCC14.3.0 musl EABI；发布目录 https://downloads.openwrt.org/releases/25.12.0/targets/kirkwood/generic/ 公布archive SHA256 f613aae4e12197da42d4a18a8e5b729d3c6770e48c723b98c7f2090add543a1e。固定release不是追踪latest，不声称独立签名验证。CI下载后严格hash，交叉工具链位置/target/libc归属检查，使用目标工具链自带UAPI（不混host headers），显式-march=armv5te -marm -mfloat-abi=soft -mlittle-endian，宏检查及最终ELF32/ARM/EABI5/soft-float/CPU arch/静态链接，ILP32 ifreq32/offset16/ioctl静态断言及QEMU arm926 ABI/CLI，原C不改。QEMU user仅运行ABI/CLI，不验证真实ARM内核TAP或HY2；N07.04再对目标设备进行实机验证。独立armv5工作流，不重跑或修改LP64矩阵。工具链解包目录、交叉编译器可运行性、readelf attributes及QEMU均待首次CI，失败保留证据，不自动放宽CPU/ABI门禁。N07.03待验收，未发布Release。
+
+## N07.03 首轮通过；N07.03.A ISA 属性补充审核
+
+[ARMv5交叉构建实测](../results/P07/n07-armv5-cross-v0.1.md) 原门禁全部PASS，37960B、ELF32 EABI5 soft-float、ILP32 ABI和QEMU arm926 CLI；独立候选ZIP复核一致。额外发现Tag_CPU_arch v5TE与Tag_THUMB_ISA_use Thumb-2并存，先以链接map、未strip映射符号/反汇编和各输入属性追查；再strip后必须与既有候选hash完全相同。保持原C及编译选项，不修改ELF属性。补充审计待CI，不宣称目标实机或最终架构准入。N07.04继续真实ARMv5 TAP及时间/权限验证。

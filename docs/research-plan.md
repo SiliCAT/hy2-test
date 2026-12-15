@@ -119,3 +119,5 @@ N07.01候选准入实施完成待CI，原冻结和新构建两套amd64对照；�
 N07.01 [CLOSED](../results/P07/n07-candidate-admission-v0.1.md)；N07.02 amd64/arm64原生构建/自动化回归矩阵已准备待CI。
 
 N07.02 [CLOSED](../results/P07/n07-lp64-native-v0.1.md)，N07.03独立ARMv5官方Kirkwood交叉工具链配方待CI。
+
+N07.03首轮交叉构建PASS，[实测](../results/P07/n07-armv5-cross-v0.1.md)；N07.03.A补充ISA属性审计待CI，N07.04真实设备验证未开始。

@@ -63,3 +63,5 @@ N07.01候选身份解耦及amd64新构建对照工作流已准备，待CI；C、
 N07.01 CLOSED；N07.02 [双架构候选](p07-n07-multiarch-plan.md)已准备，amd64/arm64原生构建及W01/N06.I/E待CI，C不变。
 
 N07.02 [LP64双架构](../results/P07/n07-lp64-native-v0.1.md) CLOSED；N07.03 [官方Kirkwood ARMv5 toolchain](p07-n07-multiarch-plan.md)交叉构建配方待CI。C不变，真实目标实机另行验收。
+
+N07.03首次编译/ABI/QEMU CLI全PASS，[记录](../results/P07/n07-armv5-cross-v0.1.md)。N07.03.A补充Thumb ISA属性与映射审计待CI，C保持冻结；N07.04实机未开始。

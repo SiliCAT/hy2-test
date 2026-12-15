@@ -37,6 +37,8 @@ triplet=$("$CC" -dumpmachine)
 case "$triplet" in arm*musl*eabi) ;; *) echo "FAIL: unexpected target $triplet"; exit 1;; esac
 test "$("$CC" -dumpfullversion)" = 14.3.0
 STRIP=$("$CC" -print-prog-name=strip)
+OBJDUMP=$("$CC" -print-prog-name=objdump)
+libgcc=$("$CC" -print-libgcc-file-name)
 libc=$("$CC" -print-file-name=libc.a)
 test -f "$libc"
 case "$(realpath "$libc")" in "$tmp/toolchain/"*) ;; *) echo "FAIL: libc.a outside pinned toolchain"; exit 1;; esac
@@ -61,13 +63,49 @@ grep -Eq '^#define __SOFTFP__ 1$' "$OUT/evidence/macros.txt"
 grep -Eq '^#define __ARMEL__ 1$' "$OUT/evidence/macros.txt"
 grep -Eq '^#define __ARM_EABI__ 1$' "$OUT/evidence/macros.txt"
 if grep -q '^#define __ARM_PCS_VFP ' "$OUT/evidence/macros.txt"; then exit 1; fi
-if "$CC" "${flags[@]}" -v "$SRC" -o "$tmp/adapter" 2>"$OUT/evidence/compiler.log"; then
+if "$CC" "${flags[@]}" -Wl,-Map,"$OUT/evidence/link.map" -v "$SRC" -o "$tmp/adapter" 2>"$OUT/evidence/compiler.log"; then
     :
 else
     rc=$?
     cat "$OUT/evidence/compiler.log" >&2
     exit "$rc"
 fi
+# N07.03.A: inspect the actual linked code BEFORE stripping mapping symbols.
+# The Thumb ISA build attribute describes permission, not executed instructions.
+readelf -A "$tmp/adapter" > "$OUT/evidence/unstripped-attributes.txt"
+readelf -sW "$tmp/adapter" > "$OUT/evidence/unstripped-symbols.txt"
+readelf -SW "$tmp/adapter" > "$OUT/evidence/unstripped-sections.txt"
+"$OBJDUMP" -d "$tmp/adapter" > "$OUT/evidence/disassembly.txt"
+awk '$NF ~ /^\$[atd](\.|$)/ { print }' \
+    "$OUT/evidence/unstripped-symbols.txt" > "$OUT/evidence/mapping-symbols.txt"
+# Show application-object attributes independently of linked runtime objects.
+"$CC" "${flags[@]}" -c "$SRC" -o "$tmp/adapter.o"
+readelf -A "$tmp/adapter.o" > "$OUT/evidence/adapter-object-attributes.txt"
+# Archive-wide attributes are diagnostic only; link.map shows selected members.
+readelf -A "$libc" > "$OUT/evidence/libc-attributes.txt"
+readelf -A "$libgcc" > "$OUT/evidence/libgcc-attributes.txt"
+for f in crt1.o crti.o crtn.o crtbeginT.o crtend.o; do
+    p=$("$CC" -print-file-name="$f")
+    if [[ -f $p ]]; then
+        printf '\n===== %s =====\n' "$p"
+        readelf -A "$p"
+    fi
+done > "$OUT/evidence/crt-attributes.txt"
+{
+    cat "$OUT/evidence/adapter-object-attributes.txt"
+    cat "$OUT/evidence/unstripped-attributes.txt"
+    awk '
+        $NF ~ /^\$a(\.|$)/ {a++}
+        $NF ~ /^\$t(\.|$)/ {t++}
+        $NF ~ /^\$d(\.|$)/ {d++}
+        END {printf "mapping ARM=%d Thumb=%d data=%d\n",a,t,d}
+    ' "$OUT/evidence/mapping-symbols.txt"
+    for f in libc libgcc crt; do
+        echo "===== $f Thumb-2 attribute contributors (archive-wide, not necessarily linked) ====="
+        awk '/^File:|^===== /{member=$0} /Tag_THUMB_ISA_use: Thumb-2/{print member; print}' \
+            "$OUT/evidence/$f-attributes.txt"
+    done
+} | tee "$OUT/evidence/isa-audit.txt"
 "$STRIP" --strip-unneeded "$tmp/adapter"
 BIN="$tmp/adapter"
 file "$BIN" | tee "$OUT/evidence/file.txt"
@@ -134,4 +172,10 @@ install -m 0755 "$BIN" "$OUT/dist/hy2-adapter-linux-armv5"
     wc -c hy2-adapter-linux-armv5
     cat SHA256SUMS
 ) | tee "$OUT/evidence/artifact.txt"
+# Compare with the already-qualified binary; the additional audit must not
+# silently substitute a different candidate.
+printf '%s  %s\n' \
+    677d6cb42006fc1fd5e70c6ca673fd31cc67897b17fbfaa7860492171200d7cc \
+    "$OUT/dist/hy2-adapter-linux-armv5" | sha256sum -c -
+echo 'PASS: N07.03.A audited build matches frozen candidate'
 echo 'PASS: N07.03 ARMv5TE soft-float cross-build / ELF / ABI / QEMU CLI (no real TAP dataplane)'
