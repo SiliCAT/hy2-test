@@ -16,6 +16,8 @@ on:
       - 'scripts/p07-n06-edge-run.sh'
       - 'scripts/p07-n06-interface.py'
       - 'scripts/p07-n06-interface-run.sh'
+      - 'scripts/p07-e07-address.py'
+      - 'scripts/p07-e07-address-run.sh'
   workflow_dispatch:
 
 permissions:

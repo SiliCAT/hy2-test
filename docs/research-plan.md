@@ -145,3 +145,5 @@ N07.04.04 [ARMv5运行资源基线](../results/P07/n07-target-armv5-resource-v0.
 ## 2026-12-15 E07.D 地址解耦
 
 E07.01旧候选双端实机准入 CLOSED。用户批准 [CLI v1.2](p07-adapter-cli-v1.2.md)：兼容 Loopback，新增显式 IPv4 bind/peer/allow-source；MTU和访问隔离归部署层。D01–03设计收敛，D04新候选源码及构建工作流准备，D05回归、D06跨namespace、D07多通道待验收。E07.02起暂缓，不改HY2、不替换冻结N07产物。
+
+E07.D04 commit dfc3c7afc91f8cfe688b853966401e52114752a2 三架构编译及26项CLI通过（runs 49663356980/49663356988/49663356931）；D05 amd64/arm64 N06.I/E CI通过，新ARMv5实机未验收。D06新增[跨namespace自动化专项](workflow-network-lab.md#e07d06--cli-v12-跨-namespace-专项)，复用现有候选工作流；首轮CI待实测。D07、E07.02–06仍待，不改C、不重启实际HY2或替换实机候选。

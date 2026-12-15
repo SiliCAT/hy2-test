@@ -34,3 +34,7 @@ Run49520864455/job152459712348 全success，W01复测、W02/N06.E CLOSED，[证�
 N07.01新增候选模式，原冻结模式默认行为及原工作流不变；四入口仅参数化预期hash。独立build/test job与负向门禁见[p07-n07-multiarch-plan.md](p07-n07-multiarch-plan.md)，待CI。
 
 N07.01 [收尾](../results/P07/n07-candidate-admission-v0.1.md)；N07.02 双LP64架构候选matrix及W01架构门禁扩展待CI，32位暂不放行。
+
+## E07.D06 — CLI v1.2 跨 namespace 专项
+
+复用 N07.02 build/test 双job、同run候选身份及既有W01–W03门禁。新增 `scripts/p07-e07-address-run.sh BINARY EXPECTED_SHA256` 与 `scripts/p07-e07-address.py`；不改 C、编译配方或 N06.I/E。root runner 验证hash、临时交付非root可执行文件；90s外层超时；fresh outer netns 内建立两独立子netns（unshare keeper、Python 3.12+ os.setns），专用veth MTU1600、192.0.2.0/29，无默认路由；每端独立tap0/br-test及brp/end0，L2 MTU1500且无IP。传输veth不加入业务桥。测试固定同端口不同IP、64/1514B双向完整帧、错误来源IP和端口数据拒绝、非法HELLO不建/换peer、ACK来源检查、合法动态peer更新及旧peer拒绝、新peer双向1514B、Client bind :0 双向帧、实际日志地址、非root及零Prm/Eff/Amb、正常退出、Persistent TAP保留/清理。错误ACK测试验证无额外READY及后续功能，不单独证明超时不被刷新；原N06.I覆盖控制超时。无HY2，不进行性能测试或公网部署验收。父netns及端口sysctl不变；失败仍上传日志；新增独立verdict并纳入整job通过条件。amd64/arm64首轮CI待验收，ARMv5实际目标仍待。

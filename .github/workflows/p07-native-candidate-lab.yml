@@ -113,14 +113,15 @@ jobs:
           printf 'research_commit=%s\nrun_id=%s\nrun_attempt=%s\nrunner_os=%s\nrunner_arch=%s\n' \
               "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RUNNER_OS" "$RUNNER_ARCH" \
               > build/local-test/evidence/ci.txt
-          for f in scripts/lab-preflight.sh scripts/p01-tap-preflight.sh scripts/p07-n06-edge-run.sh scripts/p07-n06-interface-run.sh; do
+          for f in scripts/lab-preflight.sh scripts/p01-tap-preflight.sh scripts/p07-n06-edge-run.sh scripts/p07-n06-interface-run.sh scripts/p07-e07-address-run.sh; do
               bash -n "$f"
           done
-          python3 -c 'import pathlib; [compile(p.read_bytes(),str(p),"exec") for p in map(pathlib.Path,("scripts/p07-n06-edge.py","scripts/p07-n06-interface.py","scripts/p07-native-candidate-verify.py"))]'
+          python3 -c 'import pathlib; [compile(p.read_bytes(),str(p),"exec") for p in map(pathlib.Path,("scripts/p07-n06-edge.py","scripts/p07-n06-interface.py","scripts/p07-native-candidate-verify.py","scripts/p07-e07-address.py"))]'
           sha256sum scripts/lab-preflight.sh scripts/p01-tap-preflight.sh \
               scripts/p07-n06-edge-run.sh scripts/p07-n06-edge.py \
               scripts/p07-n06-interface-run.sh scripts/p07-n06-interface.py \
               scripts/p07-native-candidate-verify.py scripts/p07-native-build-lp64.sh \
+              scripts/p07-e07-address-run.sh scripts/p07-e07-address.py \
               > build/local-test/evidence/scripts.sha256
       - name: Prepare temporary VM tools and test identity
         id: setup
@@ -245,6 +246,14 @@ jobs:
           set -euo pipefail
           sudo bash scripts/p07-n06-interface-run.sh "build/local-test/input/hy2-adapter-linux-$TARGET_ARCH" server "$EXPECTED_SHA256" \
               2>&1 | tee build/local-test/evidence/n06i-server.log
+      - name: E07.D06 cross-namespace explicit IPv4 interface
+        id: address
+        if: ${{ !cancelled() && steps.core.outcome == 'success' && steps.topology.outcome == 'success' && steps.candidate.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo bash scripts/p07-e07-address-run.sh "build/local-test/input/hy2-adapter-linux-$TARGET_ARCH" "$EXPECTED_SHA256" \
+              2>&1 | tee build/local-test/evidence/e07d06-address.log
       - name: Record independent verdicts
         if: ${{ always() }}
         shell: bash
@@ -257,6 +266,7 @@ jobs:
           NEGATIVE: ${{ steps.negative.outcome }}
           INTERFACE_CLIENT: ${{ steps.interface_client.outcome }}
           INTERFACE_SERVER: ${{ steps.interface_server.outcome }}
+          ADDRESS: ${{ steps.address.outcome }}
         run: |
           set -euo pipefail
           mkdir -p build/local-test/evidence
@@ -264,6 +274,8 @@ jobs:
               printf 'W01 core=%s topology=%s\n' "$CORE" "$TOPOLOGY"
               printf 'W02 candidate=%s local=%s collision=%s\n' "$CANDIDATE" "$LOCAL" "$COLLISION"
               printf 'W03 interface_client=%s interface_server=%s\n' "$INTERFACE_CLIENT" "$INTERFACE_SERVER"
+              printf 'E07.D06 address=%s\n' "$ADDRESS"
+              if [[ "$ADDRESS" == success ]]; then echo 'PASS: E07.D06 CROSS-NAMESPACE IPV4'; fi
               printf 'N07.01 negative=%s expected_sha256=%s artifact_id=%s\n' "$NEGATIVE" "$EXPECTED_SHA256" "$ARTIFACT_ID"
               if [[ "$CORE" == success && "$TOPOLOGY" == success ]]; then
                   echo 'PASS: W01 NETWORK LAB ADMISSION'
@@ -275,7 +287,7 @@ jobs:
                   echo 'PASS: W03 N06.I BOTH ROLES'
               fi
           } | tee build/local-test/evidence/verdict.txt
-          test "$CORE/$TOPOLOGY/$CANDIDATE/$LOCAL/$COLLISION/$INTERFACE_CLIENT/$INTERFACE_SERVER/$NEGATIVE" = success/success/success/success/success/success/success/success
+          test "$CORE/$TOPOLOGY/$CANDIDATE/$LOCAL/$COLLISION/$INTERFACE_CLIENT/$INTERFACE_SERVER/$NEGATIVE/$ADDRESS" = success/success/success/success/success/success/success/success/success
           echo "PASS: N07.02 $TARGET_ARCH NATIVE BUILD CANDIDATE QUALIFICATION" | tee -a build/local-test/evidence/verdict.txt
       - name: Upload evidence including failures
         if: ${{ always() }}
