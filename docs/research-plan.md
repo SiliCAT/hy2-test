@@ -121,3 +121,5 @@ N07.01 [CLOSED](../results/P07/n07-candidate-admission-v0.1.md)；N07.02 amd64/a
 N07.02 [CLOSED](../results/P07/n07-lp64-native-v0.1.md)，N07.03独立ARMv5官方Kirkwood交叉工具链配方待CI。
 
 N07.03首轮交叉构建PASS，[实测](../results/P07/n07-armv5-cross-v0.1.md)；N07.03.A补充ISA属性审计待CI，N07.04真实设备验证未开始。
+
+N07.03/A [CLOSED](../results/P07/n07-armv5-isa-audit-v0.1.md)（构建与静态审计），N07.04.01目标设备只读预检准备完成待实机。

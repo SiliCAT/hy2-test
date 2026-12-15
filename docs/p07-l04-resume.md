@@ -142,3 +142,7 @@ N06/W01–W03 CLOSED。N07.01 [候选准入](p07-n07-multiarch-plan.md) 实施�
 ## 30. 当前断点（N07.03 首轮PASS；N07.03.A待CI）
 
 [ARMv5交叉构建](../results/P07/n07-armv5-cross-v0.1.md) 37960B、既定门禁PASS，候选ZIP已独立核验。发现Thumb-2属性，补充链接审计已准备，必须保持相同二进制hash；待日志审核再收尾N07.03。N07.04 ARMv5/arm64目标设备实测、N07.05正式交付、L04.03–05/F01待实施。原C、LP64和main不变。
+
+## 31. 当前断点（N07.03/A CLOSED；N07.04.01待实机）
+
+[ARMv5 ISA审计](../results/P07/n07-armv5-isa-audit-v0.1.md) 已定位musl atomics.o及运行时选择，无Thumb映射；保持原37960B ELF。目标机先执行scripts/p07-n07-target-preflight.sh，收集真实设备/工具/内核能力，可选原生CLI；尚未真实TAP。后续N07.04、N07.05、L04.03–05、F01待实施，生产环境不改。

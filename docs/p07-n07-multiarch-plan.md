@@ -27,3 +27,7 @@
 ## N07.03 首轮通过；N07.03.A ISA 属性补充审核
 
 [ARMv5交叉构建实测](../results/P07/n07-armv5-cross-v0.1.md) 原门禁全部PASS，37960B、ELF32 EABI5 soft-float、ILP32 ABI和QEMU arm926 CLI；独立候选ZIP复核一致。额外发现Tag_CPU_arch v5TE与Tag_THUMB_ISA_use Thumb-2并存，先以链接map、未strip映射符号/反汇编和各输入属性追查；再strip后必须与既有候选hash完全相同。保持原C及编译选项，不修改ELF属性。补充审计待CI，不宣称目标实机或最终架构准入。N07.04继续真实ARMv5 TAP及时间/权限验证。
+
+## N07.03.A CLOSED；N07.04.01 目标设备只读预检
+
+[指令集补充审计](../results/P07/n07-armv5-isa-audit-v0.1.md) 已关闭构建审计：同hash、atomics.o属性来源、无Thumb映射、ARMv6/v7备选原子操作及__set_thread_area运行时选择机制；不宣称全ELF纯v5或真实设备通过。N07.04先对非生产ARMv5实验设备及arm64目标按需执行 scripts/p07-n07-target-preflight.sh（POSIX sh，默认仅inventory；可选指定冻结ELF做大小/hash及原生help/无参数CLI；无安装、网络写入、TAP attach、sysctl写入）。只读输出用于决定实际运行器及依赖，缺少bash/python/iproute2/runuser等不等同Adapter失败；不强行在PogoWrt生产机安装。N07.04后续隔离拓扑及功能验证方案待预检，现有LP64 W01不直接放行ILP32。ARMv5必须核实实际内核kuser/TLS条件。原C/构建/双容器/main不变；未发布Release。
