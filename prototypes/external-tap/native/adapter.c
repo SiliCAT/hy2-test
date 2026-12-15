@@ -1,4 +1,4 @@
-/* N03 native candidate. Protocol v1.0, CLI v1.1. Linux only. */
+/* E07.D04 candidate. Protocol v1.0, CLI v1.2. Linux only. */
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <errno.h>
@@ -25,7 +25,8 @@ static volatile sig_atomic_t running = 1;
 struct options {
     bool client;
     const char *role, *tap;
-    uint16_t port;
+    struct sockaddr_in local, peer;
+    struct in_addr allow_source;
 };
 struct counters {
     uint64_t tx_frames, rx_frames, tx_bytes, rx_bytes;
@@ -36,7 +37,9 @@ static void stop_handler(int sig) { (void)sig; running = 0; }
 
 static void usage(FILE *out)
 {
-    fputs("Usage: hy2-adapter client|server --tap NAME --port PORT\n", out);
+    fputs("Usage: hy2-adapter client|server --tap NAME --port PORT\n"
+          "       hy2-adapter client --tap NAME --bind IPv4:PORT --peer IPv4:PORT\n"
+          "       hy2-adapter server --tap NAME --bind IPv4:PORT --allow-source IPv4\n", out);
 }
 
 static bool valid_name(const char *name)
@@ -51,7 +54,7 @@ static bool valid_name(const char *name)
     return true;
 }
 
-static bool parse_port(const char *s, uint16_t *port)
+static bool parse_port(const char *s, uint16_t *port, bool allow_zero)
 {
     unsigned int p = 0;
     if (!*s) return false;
@@ -60,26 +63,32 @@ static bool parse_port(const char *s, uint16_t *port)
         p = p * 10U + (unsigned int)(*s - '0');
         if (p > 65535U) return false;
     }
-    if (p == 0) return false;
+    if (p == 0 && !allow_zero) return false;
     *port = (uint16_t)p;
     return true;
 }
 
-static bool parse_args(int argc, char **argv, struct options *o)
+/* Explicit numeric unicast IPv4 only; no wildcard, multicast or broadcast. */
+static bool parse_address(const char *s, struct in_addr *addr)
 {
-    if (argc != 6) return false;
-    if (strcmp(argv[1], "client") == 0) o->client = true;
-    else if (strcmp(argv[1], "server") != 0) return false;
-    o->role = argv[1];
-    for (int i = 2; i < argc; i += 2) {
-        if (strcmp(argv[i], "--tap") == 0 && !o->tap) {
-            if (!valid_name(argv[i + 1])) return false;
-            o->tap = argv[i + 1];
-        } else if (strcmp(argv[i], "--port") == 0 && o->port == 0) {
-            if (!parse_port(argv[i + 1], &o->port)) return false;
-        } else return false;
-    }
-    return o->tap && o->port;
+    if (inet_pton(AF_INET, s, addr) != 1) return false;
+    uint32_t n = ntohl(addr->s_addr);
+    return (n >> 24) != 0 && n < 0xe0000000U;
+}
+
+static bool parse_endpoint(const char *s, struct sockaddr_in *a, bool allow_zero)
+{
+    const char *colon = strchr(s, ':');
+    char ip[INET_ADDRSTRLEN];
+    uint16_t port;
+    if (!colon || colon == s || (size_t)(colon - s) >= sizeof(ip)) return false;
+    memcpy(ip, s, (size_t)(colon - s));
+    ip[colon - s] = '\0';
+    if (!parse_address(ip, &a->sin_addr) ||
+        !parse_port(colon + 1, &port, allow_zero)) return false;
+    a->sin_family = AF_INET;
+    a->sin_port = htons(port);
+    return true;
 }
 
 static struct sockaddr_in endpoint(uint16_t port)
@@ -91,16 +100,61 @@ static struct sockaddr_in endpoint(uint16_t port)
     return a;
 }
 
+static bool parse_args(int argc, char **argv, struct options *o)
+{
+    uint16_t port = 0;
+    bool have_bind = false, have_peer = false, have_source = false;
+    if (argc != 6 && argc != 8) return false;
+    if (strcmp(argv[1], "client") == 0) o->client = true;
+    else if (strcmp(argv[1], "server") != 0) return false;
+    o->role = argv[1];
+    for (int i = 2; i < argc; i += 2) {
+        const char *value = argv[i + 1];
+        if (strcmp(argv[i], "--tap") == 0 && !o->tap) {
+            if (!valid_name(value)) return false;
+            o->tap = value;
+        } else if (strcmp(argv[i], "--port") == 0 && !port) {
+            if (!parse_port(value, &port, false)) return false;
+        } else if (strcmp(argv[i], "--bind") == 0 && !have_bind) {
+            if (!parse_endpoint(value, &o->local, o->client)) return false;
+            have_bind = true;
+        } else if (strcmp(argv[i], "--peer") == 0 && o->client && !have_peer) {
+            if (!parse_endpoint(value, &o->peer, false)) return false;
+            have_peer = true;
+        } else if (strcmp(argv[i], "--allow-source") == 0 && !o->client && !have_source) {
+            if (!parse_address(value, &o->allow_source)) return false;
+            have_source = true;
+        } else return false;
+    }
+    if (!o->tap) return false;
+    if (port) {
+        if (have_bind || have_peer || have_source) return false;
+        o->local = endpoint(o->client ? 0 : port);
+        o->peer = endpoint(o->client ? port : 0);
+        o->allow_source.s_addr = htonl(INADDR_LOOPBACK);
+    } else {
+        if (!have_bind || (o->client ? !have_peer : !have_source)) return false;
+        if (o->client) {
+            o->allow_source = o->peer.sin_addr;
+            if (o->local.sin_addr.s_addr == o->peer.sin_addr.s_addr &&
+                o->local.sin_port == o->peer.sin_port) return false;
+        }
+    }
+    return true;
+}
+
 static bool same_peer(const struct sockaddr_in *a, const struct sockaddr_in *b)
 {
     return a->sin_family == b->sin_family &&
            a->sin_addr.s_addr == b->sin_addr.s_addr && a->sin_port == b->sin_port;
 }
 
-/* All emitted endpoints are verified IPv4 127.0.0.1. */
 static void print_peer(const struct sockaddr_in *a)
 {
-    printf("[\"127.0.0.1\", %u]", (unsigned int)ntohs(a->sin_port));
+    uint32_t ip = ntohl(a->sin_addr.s_addr);
+    printf("[\"%u.%u.%u.%u\", %u]", (unsigned int)(ip >> 24),
+           (unsigned int)((ip >> 16) & 255), (unsigned int)((ip >> 8) & 255),
+           (unsigned int)(ip & 255), (unsigned int)ntohs(a->sin_port));
 }
 
 static void print_name(const char *s)
@@ -191,16 +245,17 @@ static int bind_udp(const struct options *o, struct sockaddr_in *actual)
     for (int attempt = 0; attempt < 16; ++attempt) {
         int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
         if (fd < 0) return -1;
-        struct sockaddr_in local = endpoint(o->client ? 0 : o->port);
+        struct sockaddr_in local = o->local;
         if (bind(fd, (struct sockaddr *)&local, sizeof(local)) < 0)
             return close_error(fd, errno);
         socklen_t len = sizeof(*actual);
         if (getsockname(fd, (struct sockaddr *)actual, &len) < 0)
             return close_error(fd, errno);
         if (len != sizeof(*actual) || actual->sin_family != AF_INET ||
-            actual->sin_addr.s_addr != htonl(INADDR_LOOPBACK) || !actual->sin_port)
+            actual->sin_addr.s_addr != local.sin_addr.s_addr || !actual->sin_port ||
+            (local.sin_port && actual->sin_port != local.sin_port))
             return close_error(fd, EINVAL);
-        if (!o->client || ntohs(actual->sin_port) != o->port) return fd;
+        if (!o->client || !same_peer(actual, &o->peer)) return fd;
         /* Avoid binding our own target if HY2 has not opened it yet. */
         (void)close(fd);
     }
@@ -227,7 +282,7 @@ static int run(const struct options *o)
 {
     struct counters c = {0};
     unsigned int index = 0;
-    struct sockaddr_in local = {0}, peer = endpoint(o->client ? o->port : 0);
+    struct sockaddr_in local = {0}, peer = o->peer;
     bool established = false;
     int tap = attach_tap(o->tap, &index);
     if (tap < 0) { perror("attach TAP"); return 1; }
@@ -281,7 +336,7 @@ static int run(const struct options *o)
                 error = "recvfrom"; goto failed;
             }
             if (slen != sizeof(source) || source.sin_family != AF_INET ||
-                source.sin_addr.s_addr != htonl(INADDR_LOOPBACK)) {
+                source.sin_addr.s_addr != o->allow_source.s_addr) {
                 ++c.invalid; continue;
             }
             if (!o->client && n == CONTROL_LEN && memcmp(buf, hello, CONTROL_LEN) == 0) {

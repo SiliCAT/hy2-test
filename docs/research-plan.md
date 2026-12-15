@@ -141,3 +141,7 @@ N07.04.04 [ARMv5运行资源基线](../results/P07/n07-target-armv5-resource-v0.
 ## 2026-12-15 研究范围再次校准：直接进入 E07
 
 用户明确：唯一研究主体为外置 TAP ↔ UDP Adapter；HY2/QUIC 等是外部依赖，不承接其独立协议、性能、优化或完整测试。仅当直接影响 Adapter 设计、正确性、部署、恢复时开展必要的定向研究，取得充分证据即返回主线。E06.03.A/B/C 不再独立实施，E06.04/05 仅由 Adapter 具体问题触发；保留 E00–E06.02/R 历史成果及 TF/N07 暂停状态。前一段 E06.03.A 接续提案被本决策替代。当前进入 [E07 公网 Adapter/TAP 集成](p07-e07-public-adapter.md)，E07.01 双端目标准入待实机，复用冻结 amd64 候选，不改上游或 Adapter。L04.03–05/F01 与 N07 原断点不改判。
+
+## 2026-12-15 E07.D 地址解耦
+
+E07.01旧候选双端实机准入 CLOSED。用户批准 [CLI v1.2](p07-adapter-cli-v1.2.md)：兼容 Loopback，新增显式 IPv4 bind/peer/allow-source；MTU和访问隔离归部署层。D01–03设计收敛，D04新候选源码及构建工作流准备，D05回归、D06跨namespace、D07多通道待验收。E07.02起暂缓，不改HY2、不替换冻结N07产物。

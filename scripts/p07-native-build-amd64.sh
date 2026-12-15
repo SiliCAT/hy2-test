@@ -84,6 +84,22 @@ expect() {
     expect 2 unknown --tap tap0 --port 19002
     test ! -e /sys/class/net/dtq-no-such-if
     expect 1 client --tap dtq-no-such-if --port 19002
+    # E07.D04 explicit IPv4 CLI, before opening TAP.
+    expect 2 client --tap tap0 --bind 0.0.0.0:0 --peer 192.0.2.1:19002
+    expect 2 client --tap tap0 --bind 192.0.2.2:0 --peer 192.0.2.1:0
+    expect 2 client --tap tap0 --bind 192.0.2.2:19002 --peer 192.0.2.2:19002
+    expect 2 client --tap tap0 --bind 192.0.2.2:0 --peer example.invalid:19002
+    expect 2 client --tap tap0 --bind 192.0.2.2:0 --peer 224.0.0.1:19002
+    expect 2 client --tap tap0 --bind 192.0.2.2:0 --peer 192.0.2.1:65536
+    expect 2 client --tap tap0 --port 19002 --peer 192.0.2.1:19002
+    expect 2 client --tap tap0 --bind 192.0.2.2:0 --allow-source 192.0.2.1
+    expect 2 server --tap tap0 --bind 192.0.2.2:0 --allow-source 192.0.2.1
+    expect 2 server --tap tap0 --bind 192.0.2.2:19003 --allow-source 192.0.2.0/24
+    expect 2 server --tap tap0 --bind 192.0.2.2:19003 --peer 192.0.2.1:19002
+    expect 2 server --tap tap0 --bind 192.0.2.2:19003 --bind 192.0.2.1:19003
+    expect 1 client --tap dtq-no-such-if --bind 192.0.2.2:0 --peer 192.0.2.1:19002
+    expect 1 server --tap dtq-no-such-if --bind 192.0.2.2:19003 --allow-source 192.0.2.1
+    expect 1 client --tap dtq-no-such-if --bind 192.0.2.2:19002 --peer 192.0.2.1:19002
     test ! -e /sys/class/net/dtq-no-such-if
 } 2>&1 | tee "$OUT/evidence/cli.txt"
 install -m 0755 "$BIN" "$OUT/dist/hy2-adapter-linux-amd64"

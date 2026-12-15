@@ -20,3 +20,7 @@
 | E07.06 | 收尾 | 归档 Adapter 实测证据、部署约束、未完成项，评审是否达到 P07/F01 条件 |
 
 阶段编号为此次执行计划，不表示已通过。E07.01 当前，E07.02–06 未执行。先双端只读 inventory，核对 /dev/net/tun、networkd 状态、已有 tap0/br-test、hy2-tap 用户、端口19002/19003、HY2 server/client 进程；若缺 TUN 则先按实际 Incus 设备能力评审最小补充，不预先开启 privileged/nesting 或修改系统。随后从冻结候选交付并验证 ELF hash 与 --help，尚不创建 TAP 或改 unit。现有 HY2 Client 前台进程应保持，Echo 后端已退出但需复核端口；若异常先定位与 Adapter 的直接关系。没有吞吐指标、RTT SLA 或长期压力准入要求。
+
+## E07.D 接续调整
+
+E07.01已实机双端通过原42656 B候选hash、CLI及TUN设备预检；未创建TAP。用户批准跨namespace部署，[CLI v1.2](p07-adapter-cli-v1.2.md)为新候选。E07.02–06暂停至D04–07阶段验收；上表同容器拓扑为历史方案。MTU与访问隔离由部署层承担。
