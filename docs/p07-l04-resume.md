@@ -86,3 +86,7 @@ L04.02 CLOSED；R01/R02/R03.I/R03.M全部CLOSED。[R03.M实测](../results/P07/r
 ## 16. 当前断点（N04 CLOSED）
 
 [N04](../results/P07/n04-native-amd64-v0.1.md) amd64 musl构建准入PASS，修订2527457，run49509725742，42,656B binary artifact16862224379。N05新runner待实机三组混合/原生互通；未修改生产部署、原参考及main。第15节为历史断点。
+
+## 17. 当前断点（N05 CLOSED）
+
+[N05三组互通](../results/P07/n05-interoperability-v0.1.md) 全PASS，原生候选及原部署不变。N06.I 本地边界验收脚本已准备，待实机；N06.S/M/D依序，N07多架构及L04.03–05正式部署待完成。第16节为历史断点。
