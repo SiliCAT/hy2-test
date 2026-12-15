@@ -45,3 +45,5 @@ Run 49509325523/job 152419624833，工具链安装和脚本语法通过；musl 1
 ## W01/W02 工作流实验环境
 
 用户确认原pve:hy2-test已销毁，暂不重建。[W01/W02配方](workflow-network-lab.md)已准备；复用P01.01及冻结N06.E脚本/ELF，Actions新VM执行，core门禁与扩展topology分别记录，local/collision分别验收。待首次CI证据；不改C/Python及native-build。
+
+W01 首次准入全PASS并CLOSED（[记录](../results/P07/w01-network-lab-v0.1.md)）。W02首轮exec权限拒绝，业务尚未执行；最小修订edge runner以root临时交付并校验服务用户可执行，C及实验逻辑不变，待重跑。

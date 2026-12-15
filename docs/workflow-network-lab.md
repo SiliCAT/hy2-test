@@ -10,3 +10,9 @@
 
 ## 验收边界
 W01/W02新脚本提交后待首次CI语法及实际Linux能力验证；不声称已经通过。core环境门禁失败不是Adapter功能FAIL。扩展topology失败单独分析。N06.E的两模式必须均PASS方可按实测收尾。W03原生接口自动化与W04多架构之后再开展。历史C/Python、native build、双容器及main不变。Runner的内核、软件包版本以实际日志为准，不宣称固定或性能可比。
+
+## 首轮 W01/W02 实测及 W02 交付修订（2026-12-15）
+
+Run 49520416184/job152458133406；W01 core/topology success、冻结候选下载 success；W02 local/collision failure。Runner Ubuntu24.04.5 LTS Linux7.0.0-1020-azure amd64，iproute2 6.1.0，Python3.12.3，hy2-tap UID999/GID986，TUN10:200 mode0666。W01 非root TAP attach/零capabilities、AF_PACKET/MTU4096、隔离sysctl/强制端口、P01.01 TAP/bridge/veth双向1514B exact、非持久TAP与namespace清理、netem10ms/TBF10Mbit配置删除、父netns sysctl不变均通过，W01 CLOSED（配置能力，非性能校准）。候选ZIP/manifest/42656B SHA256验证、ELF静态及runner用户help通过。W02两个mode均在subprocess.Popen切换hy2-tap执行workspace内二进制时 PermissionError errno13，未进入被测程序，父sysctl不变。根因推定为父目录遍历权限，旧日志未记录namei，具体目录待复核；非Adapter功能FAIL。完整失败证据Artifact16868179076，7027B，SHA256 2ebdf9670d8c42afe1a95df7464f7c1576dce1fc97436c4115c73ad9e59be6f5（Actions日志）。
+
+最小修订仅修改可移植edge runner：namei记录原路径、root创建唯一/tmp目录，复制冻结二进制为root:root 0755，目录0755，复制后重验SHA256，runuser -u hy2-tap --help预检，使用临时路径执行原edge.py；退出trap清理并保留原失败码，父netns校验不变。不放宽runner home/workspace权限，不修改C、Python业务、W01或构建工作流，不重编译。N06.E待新run验证，首轮失败保留。

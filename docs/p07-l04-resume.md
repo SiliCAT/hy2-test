@@ -110,3 +110,7 @@ L04.02 CLOSED；R01/R02/R03.I/R03.M全部CLOSED。[R03.M实测](../results/P07/r
 ## 22. 当前断点（W01/W02工作流实验床）
 
 原pve:hy2-test已销毁，用户批准以[工作流实验环境](workflow-network-lab.md)推进N06.E。W01/W02新脚本/工作流准备完成，待首次CI日志；同一N04 ELF，不重编译。N06.I/S/M/D CLOSED，N06.E待实测，N07及L04.03–05待实施。原双容器和main不变。
+
+## 23. 当前断点（W01 CLOSED）
+
+[W01](../results/P07/w01-network-lab-v0.1.md) GitHub Actions真实网络环境全PASS。W02首轮服务用户exec EACCES，未进入业务；edge runner临时交付修订已准备，待新run。N06.E未关闭，原候选、Python、W01及双容器不变。

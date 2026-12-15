@@ -105,3 +105,5 @@ N06.M MTU回归CLOSED，[归档](../results/P07/n06-mtu-v0.1.md)；N06.D原生�
 N06.D双通道CLOSED，[归档](../results/P07/n06-dual-v0.1.md)，N06.I/S/M/D均通过。N06.E剩余边界隔离实验待实机，随后N06综合收尾及N07。
 
 原单容器已销毁，W01/W02 [可移植Linux网络实验环境](workflow-network-lab.md) 用于N06.E，待首次Actions验收；W03/W04后续。
+
+W01网络实验环境CLOSED，[证据](../results/P07/w01-network-lab-v0.1.md)。W02首轮交付权限失败，最小修订后待重跑，不修改原生实现。
