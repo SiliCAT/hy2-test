@@ -39,3 +39,7 @@
 ## N07.04.02 ARMv5 CLOSED；N07.04.03 数据面回归
 
 [SandPlug控制面实测](../results/P07/n07-target-armv5-control-v0.1.md) 两角色非root零caps、Persistent TAP、HELLO/ACK各2、正常信号/清理全PASS。控制状态VmRSS52KiB/RssAnon12KiB（快照，非峰值或系统成本）。N07.04.03复用原N06.I/E Python，只新增--user（默认hy2-tap）及UID/GID非root门禁，TAP owner接受与账户一致的name或数值UID；不改变业务断言/计时/计数。独立p07-n07-target-data-run.sh BINARY USER client|server|local|collision，固定ARMv5 hash，16MiB入口门禁，每次新netns，单Python/单Adapter串行；I创建临时Bridge/TAP，E沿用原harness；collision仅隔离netns sysctl写入且验证父值不变。110s外层保护，不改变业务超时；不创建账号/不安装包/不使用tc/runuser，Bridge模块可能由内核自动加载，不主动卸载。共享harness变更触发历史冻结及LP64候选CI，默认行为须回归；真实SandPlug待四项实机。N07.04.04资源独立研究、arm64目标及N07.05仍待。
+
+## N07.04.03 CLOSED；N07.04.04资源专项
+
+[ARMv5四模式实测及LP64/冻结回归](../results/P07/n07-target-armv5-data-v0.1.md) 全PASS。新增p07-n07-target-resource-run.sh BINARY USER client|server及p07-n07-target-resource.py，不改C或共享N06.I/E。逐角色新netns，仅lo/Persistent TAP，原37960B hash，非root现有账号，单Python/单Adapter；无HY2/bridge/额外包/sysctl写入。阶段：未READY约5s、READY空闲约10s、1514B双向1000对逐帧相等、目标50对/s（各方向约0.606Mbit/s、不追赶突发），保留实际耗时/帧数/速率及控制消息。采样/proc/status及可用时smaps_rollup RSS/PSS/私有共享分类；/proc/stat进程utime/stime差值、CLK_TCK及真实wall时间，Adapter与harness分别记录单核等价CPU；计时含harness调度/采样，非极限吞吐或系统完整内存成本。16MiB入口门禁，采样点低于8MiB则中止（非连续监控/不保证无OOM）；100s外层保护。正常退出、计数及清理；两角色待实机，arm64真实目标仍待。

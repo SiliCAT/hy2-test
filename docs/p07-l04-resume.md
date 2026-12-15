@@ -154,3 +154,7 @@ N06/W01–W03 CLOSED。N07.01 [候选准入](p07-n07-multiarch-plan.md) 实施�
 ## 33. 当前断点（SandPlug N07.04.02 CLOSED）
 
 [实测](../results/P07/n07-target-armv5-control-v0.1.md) 原生TAP/control全部PASS，VmRSS52KiB/RssAnon12KiB快照。N07.04.03运行scripts/p07-n07-target-data-run.sh BINARY silicat client|server|local|collision，与N06.I/E Python同目录；逐项隔离执行，16MiB入口门禁，等待实机/默认CI回归。N07.04.04、arm64目标、N07.05、L04.03–05及F01待实施。
+
+## 34. 当前断点（SandPlug N07.04.03 CLOSED）
+
+[ARMv5数据面](../results/P07/n07-target-armv5-data-v0.1.md) 四项PASS，LP64及冻结CI同步全PASS。下一步scripts/p07-n07-target-resource-run.sh BINARY silicat client|server（与p07-n07-target-resource.py同目录）；未READY/READY空闲/固定低速转发资源观察，逐角色实测。N07.04.04、arm64目标、N07.05/L04.03–05/F01待实施。
