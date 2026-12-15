@@ -31,3 +31,7 @@
 ## N07.03.A CLOSED；N07.04.01 目标设备只读预检
 
 [指令集补充审计](../results/P07/n07-armv5-isa-audit-v0.1.md) 已关闭构建审计：同hash、atomics.o属性来源、无Thumb映射、ARMv6/v7备选原子操作及__set_thread_area运行时选择机制；不宣称全ELF纯v5或真实设备通过。N07.04先对非生产ARMv5实验设备及arm64目标按需执行 scripts/p07-n07-target-preflight.sh（POSIX sh，默认仅inventory；可选指定冻结ELF做大小/hash及原生help/无参数CLI；无安装、网络写入、TAP attach、sysctl写入）。只读输出用于决定实际运行器及依赖，缺少bash/python/iproute2/runuser等不等同Adapter失败；不强行在PogoWrt生产机安装。N07.04后续隔离拓扑及功能验证方案待预检，现有LP64 W01不直接放行ILP32。ARMv5必须核实实际内核kuser/TLS条件。原C/构建/双容器/main不变；未发布Release。
+
+## N07.04.01 ARMv5 CLOSED；N07.04.02控制专项
+
+[SandPlug原生CLI实测](../results/P07/n07-target-armv5-preflight-v0.1.md) 通过。新增p07-n07-target-control-run.sh及p07-n07-target-control.py，固定37960B候选，root创建新netns并验证仅lo，临时root交付，现有非root用户（显式参数）拥有persistent TAP，无额外账号/bridge/tc/runuser/sysctl写入；单Python+单Adapter串行两个角色，双HELLO/ACK、约10s心跳、READY、实际exe/UID/GID/caps、正常信号、身份保持/清理。16MiB MemAvailable入口门禁，记录轻量VmRSS等快照，不代表资源验收。待真实ARMv5执行；N07.04.03帧/异常/超时、N07.04.04资源观测待后续。arm64实际目标未测；原C/LP64/原harness不变。

@@ -67,3 +67,5 @@ N07.02 [LP64双架构](../results/P07/n07-lp64-native-v0.1.md) CLOSED；N07.03 [
 N07.03首次编译/ABI/QEMU CLI全PASS，[记录](../results/P07/n07-armv5-cross-v0.1.md)。N07.03.A补充Thumb ISA属性与映射审计待CI，C保持冻结；N07.04实机未开始。
 
 N07.03/A [补充指令审计](../results/P07/n07-armv5-isa-audit-v0.1.md) CLOSED（构建范围）；N07.04.01目标机只读预检脚本已准备，实机未执行。
+
+N07.04.01 ARMv5 SandPlug [原生CLI](../results/P07/n07-target-armv5-preflight-v0.1.md) CLOSED；N07.04.02临时TAP/control两角色专项待实机，低资源串行，不改C。
