@@ -11,3 +11,7 @@
 - L04.02.02 配置隔离 Overlay IP 及部署原 HY2/TLS，单独验证本地转发配置和 underlay 路径。
 - L04.02.03 无共享文件双端控制与双向 RAW 1514 B、ARP、MTU1500 DF ping、TCP/UDP；只在双端 READY 后触发正式测试流量，记录 early drop，不宣称可靠启动期帧交付。
 - L04.02.04 归档；独立启动顺序及自动恢复留 L04.04/05，systemd unit 留 L04.03。
+
+## L04.02 实机收尾（2026-12-15）
+
+[验收记录](../results/P07/l04-independent-adapter-v0.1.md)：.01 root/non-root 准入、.02 原版HY2及1514B UDP echo、.03 两独立容器非root RAW/ARP/DF ping/TCP/UDP、清理均PASS；.04 冻结功能基线，候选成为已验收 Python 参考实现。Server unready_drop=2 保留启动前丢弃语义。原 adapter.py 不变。自动服务恢复仍待 L04.03–.05；root完整数据面、OpenWrt/ARM未验收。

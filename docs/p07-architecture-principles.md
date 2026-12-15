@@ -45,3 +45,7 @@ L03.02.04 Server idle20s使EOF从前三次约39.98s提前至29.971830s，支持�
 ## L04.01 收尾及运行身份原则（2026-12-15）
 
 [实机收尾](../results/P07/l04-network-management-v0.1.md)：Debian networkd 四文件、hy2-tap Owner、零 capability 接入、拒绝未授权/缺设备、双代FD生命周期、独立容器重启重建均PASS。冻结配方见 prototypes/external-tap/deploy/networkd/。用户确认 Adapter 同时支持 root 与 non-root，不强制UID，不主动升降权，不绑定systemd/procd。部署层负责身份及权限；Debian推荐普通用户，OpenWrt可选root（未实测）。特权root的TUNSETIFF具备create-if-missing语义，后续衍生版须检查设备存在并验证接入，仍须明确TOCTOU竞态；只有部署层剥离相关权限才有内核强制防创建保证。原冻结代码保持原样。L04.02起处理共享屏障及设备准入缺口。
+
+## L04.02 功能冻结（2026-12-15）
+
+[独立实例功能验收](../results/P07/l04-independent-adapter-v0.1.md) CLOSED：新136行Python Adapter 无共享文件，root/non-root 准入通过，非root零capability完整双向1514B RAW、ARP、MTU1500 DF ping、TCP/UDP均通过；54帧33336B双向计数闭合，Server unready_drop=2、两端invalid=0。保留启动未ready帧丢弃、不缓存重传。正式服务管理尚待L04.03；参考实现语言不规定未来部署产物语言，编译版须独立等价验收。

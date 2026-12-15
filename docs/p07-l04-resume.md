@@ -46,3 +46,7 @@ Linux管理Persistent TAP/Bridge/MTU、设备身份与本地carrier；Adapter只
 ## 6. 当前接续断点（2026-12-15）
 
 L04.00 [环境准入](../results/P07/l04-environment-qualification-v0.1.md) PASS；原 ZIP 缺失但原二进制哈希匹配。L04.01 [系统网络管理](../results/P07/l04-network-management-v0.1.md) CLOSED。两独立非特权 Incus 容器已部署，管理与underlay分离（underlay MTU1350），Overlay br-test/tap0 MTU1500，Owner hy2-tap，尚无Overlay IP。四配置冻结于 prototypes/external-tap/deploy/networkd/。root/non-root双兼容，不主动管理设备；原Adapter及HY2均未修改。下一步L04.02，仅针对共享文件屏障和设备准入缺口形成独立实例候选，先审查再实测。L04.03–.05未实施。不要重复L04.01，也不要合并main。
+
+## 7. 当前接续断点（2026-12-15，L04.02 收尾）
+
+L04.00 PASS，L04.01 CLOSED，L04.02 CLOSED（[完整实测及冻结基线](../results/P07/l04-independent-adapter-v0.1.md)）。当前两个容器已安装原HY2及新Adapter于 /usr/local/libexec/hy2-dtq/；独立Overlay IP drop-in已配置，原四份文件未变；TLS/config在 /etc/hy2-dtq/（证书截止 2026-12-22 07:33:31 UTC）。临时实验进程全部清理，Persistent TAP保留。下一步 L04.03，先确定服务unit及依赖，验证自然超时重启；L04.04/05待实施。root/non-root准入已通过，非root完整数据面通过；root完整数据面、OpenWrt/ARM未验收。用户要求先归档后讨论编译型部署便利性，暂不改写已验收Python实现。历史第6节断点被本节取代。不合并main。
