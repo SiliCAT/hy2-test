@@ -111,3 +111,5 @@ W01网络实验环境CLOSED，[证据](../results/P07/w01-network-lab-v0.1.md)�
 W02/N06.E全部PASS，[N06综合收尾](../results/P07/n06-native-closeout-v0.1.md) CLOSED，原生业务及amd64候选冻结。W03自动化接口、N07多架构与L04.03–05待实施，F01未结项。
 
 W03原N06.I本地接口自动化迁移已准备，[工作流规范](workflow-network-lab.md)，待CI。N06已CLOSED，N07/W04另行推进。
+
+W03本地接口自动化CLOSED，[证据](../results/P07/w03-interface-regression-v0.1.md)；N07/W04 [多架构方案草案](p07-n07-multiarch-plan.md)待评审实施。

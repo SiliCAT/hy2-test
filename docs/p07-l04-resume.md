@@ -122,3 +122,7 @@ L04.02 CLOSED；R01/R02/R03.I/R03.M全部CLOSED。[R03.M实测](../results/P07/r
 ## 25. 当前断点（W03待CI）
 
 N06已CLOSED。W03[原N06.I自动化迁移](workflow-network-lab.md) runner及工作流已准备，待首次CI。W01/W02照旧，C和原验收Python不变，同一冻结ELF。W03通过后评审N07/W04候选输入与多架构；L04.03–05、F01待实施。第24节为历史断点。
+
+## 26. 当前断点（W03 CLOSED）
+
+[W03](../results/P07/w03-interface-regression-v0.1.md) 首轮工作流全部PASS，W01–W03 CLOSED，N06已CLOSED。下一步评审[N07/W04多架构方案](p07-n07-multiarch-plan.md)，先N07.01候选身份与测试入口，不提前重编译或改C。L04.03–05/F01待实施。第25节为历史断点。

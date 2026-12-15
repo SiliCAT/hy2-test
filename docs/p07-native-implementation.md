@@ -55,3 +55,5 @@ W01 首次准入全PASS并CLOSED（[记录](../results/P07/w01-network-lab-v0.1.
 ## W03 本地自动化回归
 
 已准备[W03配方](workflow-network-lab.md)，原N06.I harness不改，以临时netns/Bridge/Persistent TAP接入现有W01/W02工作流，client/server各独立日志和判定。同一冻结amd64 ELF；待CI验收，N07/W04通用候选和多架构尚未实施。
+
+W03 本地自动化迁移CLOSED，[实测](../results/P07/w03-interface-regression-v0.1.md)。N07/W04 [多架构方案草案](p07-n07-multiarch-plan.md)已准备，先评审候选输入与跨架构ABI，再执行构建；未修改C及测试脚本。
