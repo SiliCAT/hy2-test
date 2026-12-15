@@ -13,3 +13,7 @@
 
 ## 后续门禁
 N03源代码/编译检查，N04实际musl构建及ABI证据；日志通过后 N05 采用最新Python adapter-ports.py/native 双方向混合及native/native，独立安装候选、临时配置，不覆盖参考；N06复用R02/R03.I/M及N02多通道/权限/边界，包含动态端口、信号、异常等价性；N07 amd64/arm64/ARMv5软浮点等目标实际构建/运行及资源观察，架构与ABI以目标为准。L04.03–05及F01仍待完成。
+
+## N04 首次构建失败与最小修订（2026-12-15）
+
+Run 49509325523/job 152419624833，工具链安装和脚本语法通过；musl 1.2.4-2、GCC13.3.0、Linux UAPI6.8.0-155.155。证据 artifact 16862124138（ZIP3301B，Actions SHA256 2b4b5843618faa16ef61e9339de14feac985c410e8ad0d7bb9fe8696d79f7dab）内 compiler.log 明确报告 adapter.c:177 TUNGETIFF 隐式 long unsigned int→int overflow，-Werror=overflow。musl ioctl request 参数为int，TUNGETIFF 0x800454d2 最高位为1。修订为显式 (int)TUNGETIFF，目标 Linux/GCC ABI 保持32位请求位模式；不关闭-Werror、不硬编码请求值、不改业务。另仅在编译失败时将已归档的 compiler.log 输出到 Actions 控制台并保留原退出码，便于诊断。首次FAIL保留；新构建待审核，N03/N04仍未验收。

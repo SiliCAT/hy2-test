@@ -174,7 +174,8 @@ static int attach_tap(const char *name, unsigned int *index)
     ifr.ifr_flags = IFF_TAP | IFF_NO_PI;
     if (ioctl(fd, TUNSETIFF, &ifr) < 0) return close_error(fd, errno);
     memset(&ifr, 0, sizeof(ifr));
-    if (ioctl(fd, TUNGETIFF, &ifr) < 0) return close_error(fd, errno);
+    /* musl ioctl takes int; preserve the Linux 32-bit request bit pattern. */
+    if (ioctl(fd, (int)TUNGETIFF, &ifr) < 0) return close_error(fd, errno);
     unsigned int flags = (unsigned short)ifr.ifr_flags;
     if (strncmp(ifr.ifr_name, name, IFNAMSIZ) != 0 ||
         if_nametoindex(name) != *index ||

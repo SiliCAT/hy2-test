@@ -32,7 +32,13 @@ flags=(-std=c11 -Os -Wall -Wextra -Wpedantic -Werror -fstack-protector-strong
     sha256sum "$SRC"
     printf 'flags: '; printf '%q ' "${flags[@]}"; printf '\n'
 } | tee "$OUT/evidence/toolchain.txt"
-musl-gcc "${flags[@]}" -v "$SRC" -o "$tmp/adapter" 2>"$OUT/evidence/compiler.log"
+if musl-gcc "${flags[@]}" -v "$SRC" -o "$tmp/adapter" 2>"$OUT/evidence/compiler.log"; then
+    :
+else
+    rc=$?
+    cat "$OUT/evidence/compiler.log" >&2
+    exit "$rc"
+fi
 strip --strip-unneeded "$tmp/adapter"
 BIN="$tmp/adapter"
 file "$BIN" | tee "$OUT/evidence/file.txt"
