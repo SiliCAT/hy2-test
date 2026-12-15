@@ -62,3 +62,7 @@ L04.02 CLOSED。用户确认 [编译前 R01–R03 专项](p07-pre-native-qualifi
 ## 10. 当前断点（2026-12-15，R02收尾）
 
 [R02](../results/P07/r02-startup-v0.1.md) CLOSED。下一步 R03.I 本地接口行为，使用 p07-r03-interface.py，在两个现有实验实例分别运行client/server测试，无HY2进程；R03.M尚未实施。官方HY2、原Python、网络配置均不修改。后续 musl静态编译语言待选，L04.03–05延后。详见专项计划。
+
+## 11. 当前断点（2026-12-15，R03.I 收尾）
+
+R01/R02 CLOSED；[R03.I](../results/P07/r03-interface-v0.1.md) CLOSED，R03.M 已准备 runner，待实机（1400/1400、1280/1280、1500/1280、1500/1500）。Adapter及网络配方不变，官方HY2双端。所有场景恢复原MTU1500；检查日志后才结项R03。后续编译语言尚未决定。

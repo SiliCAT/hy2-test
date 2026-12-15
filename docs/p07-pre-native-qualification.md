@@ -30,3 +30,7 @@ R01–R03 通过后评审独立接口规范与编译型实现；不预先宣称 
 ## R02 收尾、R03.I 实施（2026-12-15）
 
 [R02 实测](../results/P07/r02-startup-v0.1.md) CLOSED；五场景PASS，双端自然超时exit1、显式新代恢复，HY2 Client重启时Server peer 39619→41989，Adapter PID不变。R03.I 新脚本 scripts/p07-r03-interface.py，在各实验容器以root运行测试工具，实际Adapter以hy2-tap零capability运行；不启动HY2、不改网络配置。测试UDP ingress 13/14/1514/1515及64B、TAP egress 64/1514、未ready丢弃、错误控制与peer、Server主动更换peer、Client TERM/Server INT、有效数据不能延长控制超时。短帧通过TAP注入与实际内核捕获分开解释；TAP端超限帧不强制在MTU1500下注入。等待实机；R03.M随后单独实施。已知脚本尚未实机及语法验证。
+
+## R03.I 收尾、R03.M 实施（2026-12-15）
+
+[R03.I 实测](../results/P07/r03-interface-v0.1.md) CLOSED，双角色PASS。14/64/1514B UDP→TAP、64/1514B TAP→UDP、13/1515B入站拒绝、控制/peer、正常信号与有数据仍超时均通过。R03.M runner scripts/p07-r03-mtu-acceptance.sh 从R01衍生：每个场景先校验两端原MTU1500，再临时设置tap0/br-test；使用官方双端HY2与冻结Adapter、共用较小MTU的双向RAW/DF/ARP/TCP/UDP，1500/1280另外观察大侧1500B DF ping，不把结果预设为失败或成功。每组清理并恢复1500、比较设备身份（包括eth1）及原配置哈希。故障/INT/TERM尝试恢复，SIGKILL/宿主断开不能保证。M05恢复后完整回归。尚未实机或语法验证；R03未结项。
