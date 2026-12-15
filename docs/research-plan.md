@@ -109,3 +109,5 @@ N06.D双通道CLOSED，[归档](../results/P07/n06-dual-v0.1.md)，N06.I/S/M/D�
 W01网络实验环境CLOSED，[证据](../results/P07/w01-network-lab-v0.1.md)。W02首轮交付权限失败，最小修订后待重跑，不修改原生实现。
 
 W02/N06.E全部PASS，[N06综合收尾](../results/P07/n06-native-closeout-v0.1.md) CLOSED，原生业务及amd64候选冻结。W03自动化接口、N07多架构与L04.03–05待实施，F01未结项。
+
+W03原N06.I本地接口自动化迁移已准备，[工作流规范](workflow-network-lab.md)，待CI。N06已CLOSED，N07/W04另行推进。

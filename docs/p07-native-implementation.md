@@ -51,3 +51,7 @@ W01 首次准入全PASS并CLOSED（[记录](../results/P07/w01-network-lab-v0.1.
 ## N06 综合收尾
 
 [W02/N06.E](../results/P07/n06-edge-v0.1.md) 两模式全部PASS；[N06综合收尾](../results/P07/n06-native-closeout-v0.1.md) CLOSED，冻结C业务实现及已验收amd64 ELF，不改变源码、参考或部署。W03自动化接口回归、N07多架构、L04.03–05与F01仍待实施；不宣称生产、压力或长期验收。
+
+## W03 本地自动化回归
+
+已准备[W03配方](workflow-network-lab.md)，原N06.I harness不改，以临时netns/Bridge/Persistent TAP接入现有W01/W02工作流，client/server各独立日志和判定。同一冻结amd64 ELF；待CI验收，N07/W04通用候选和多架构尚未实施。

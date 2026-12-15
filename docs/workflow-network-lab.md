@@ -20,3 +20,9 @@ Run 49520416184/job152458133406；W01 core/topology success、冻结候选下载
 ## 第二轮验收收尾
 
 Run49520864455/job152459712348 全success，W01复测、W02/N06.E CLOSED，[证据](../results/P07/n06-edge-v0.1.md)。namei确认/home/runner 0750，临时root交付解决，不改变原目录。现有工作流针对固定ELF；W03迁移N06.I与后续通用候选输入仍待实施。保留原始失败记录及Artifact到期约束。
+
+## W03 — N06.I 本地接口回归接入（2026-12-15）
+
+复用原始已通过的 scripts/p07-n06-interface.py（blob 3ce9faf37a67f4959f4ec8bb777d6a8173ac6d8d），不改变任何断言、业务逻辑及固定ELF SHA256。新增 scripts/p07-n06-interface-run.sh BINARY client|server，从已验证的N06.E临时交付方式衍生；root私有随机目录复制并二次hash，目录/ELF 0755，hy2-tap --help，退出清理；每角色单独新unshare --net，核对父netns及只有lo，创建STP关闭的br-test及hy2-tap所有的Persistent tap0，MTU1500，无IP配置（lo up，tap/bridge addrgenmode none，不宣称完全无背景帧），桥仅接tap0。调用原N06.I；检验原harness中的identity、idle、双向帧、peer、信号、30s控制超时及计数，删除临时设备并检查只剩lo，父netns/sysctl不变。90s外层时限；异常时依靠netns/VM生命周期，未改变宿主网络。
+
+原工作流新增两个独立步骤W03 client/server，各自要求W01 core/topology及candidate通过；W02照旧独立执行，任一业务失败不阻断其他具备准入条件的用例，最终七项状态全部success才整job通过。证据新增n06i-client.log/n06i-server.log，verdict记录W03；不重复建设环境、不修改W02脚本。原C及两份Python参考不改，仍固定N04 Artifact16862224379（到期2027-01-14），W03仅完成既有验收迁移；接受新构建候选及架构ABI解耦另归N07/W04，避免放宽当前冻结准入。待首次W03 CI语法和实机审核；N06原有收尾不变。

@@ -10,6 +10,8 @@ on:
       - 'scripts/p01-tap-preflight.sh'
       - 'scripts/p07-n06-edge.py'
       - 'scripts/p07-n06-edge-run.sh'
+      - 'scripts/p07-n06-interface.py'
+      - 'scripts/p07-n06-interface-run.sh'
   workflow_dispatch:
 
 permissions:
@@ -33,12 +35,13 @@ jobs:
           printf 'research_commit=%s\nrun_id=%s\nrun_attempt=%s\nrunner_os=%s\nrunner_arch=%s\n' \
               "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RUNNER_OS" "$RUNNER_ARCH" \
               > build/local-test/evidence/ci.txt
-          for f in scripts/lab-preflight.sh scripts/p01-tap-preflight.sh scripts/p07-n06-edge-run.sh; do
+          for f in scripts/lab-preflight.sh scripts/p01-tap-preflight.sh scripts/p07-n06-edge-run.sh scripts/p07-n06-interface-run.sh; do
               bash -n "$f"
           done
-          python3 -c 'import pathlib; p=pathlib.Path("scripts/p07-n06-edge.py"); compile(p.read_bytes(),str(p),"exec")'
+          python3 -c 'import pathlib; [compile(p.read_bytes(),str(p),"exec") for p in map(pathlib.Path,("scripts/p07-n06-edge.py","scripts/p07-n06-interface.py"))]'
           sha256sum scripts/lab-preflight.sh scripts/p01-tap-preflight.sh \
               scripts/p07-n06-edge-run.sh scripts/p07-n06-edge.py \
+              scripts/p07-n06-interface-run.sh scripts/p07-n06-interface.py \
               > build/local-test/evidence/scripts.sha256
       - name: Prepare temporary VM tools and test identity
         id: setup
@@ -123,6 +126,22 @@ jobs:
           set -euo pipefail
           sudo bash scripts/p07-n06-edge-run.sh build/local-test/input/hy2-adapter-linux-amd64 collision \
               2>&1 | tee build/local-test/evidence/n06e-collision.log
+      - name: W03 N06.I client interface regression
+        id: interface_client
+        if: ${{ !cancelled() && steps.core.outcome == 'success' && steps.topology.outcome == 'success' && steps.candidate.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo bash scripts/p07-n06-interface-run.sh build/local-test/input/hy2-adapter-linux-amd64 client \
+              2>&1 | tee build/local-test/evidence/n06i-client.log
+      - name: W03 N06.I server interface regression
+        id: interface_server
+        if: ${{ !cancelled() && steps.core.outcome == 'success' && steps.topology.outcome == 'success' && steps.candidate.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo bash scripts/p07-n06-interface-run.sh build/local-test/input/hy2-adapter-linux-amd64 server \
+              2>&1 | tee build/local-test/evidence/n06i-server.log
       - name: Record independent verdicts
         if: ${{ always() }}
         shell: bash
@@ -132,20 +151,26 @@ jobs:
           CANDIDATE: ${{ steps.candidate.outcome }}
           LOCAL: ${{ steps.local.outcome }}
           COLLISION: ${{ steps.collision.outcome }}
+          INTERFACE_CLIENT: ${{ steps.interface_client.outcome }}
+          INTERFACE_SERVER: ${{ steps.interface_server.outcome }}
         run: |
           set -euo pipefail
           mkdir -p build/local-test/evidence
           {
               printf 'W01 core=%s topology=%s\n' "$CORE" "$TOPOLOGY"
               printf 'W02 candidate=%s local=%s collision=%s\n' "$CANDIDATE" "$LOCAL" "$COLLISION"
+              printf 'W03 interface_client=%s interface_server=%s\n' "$INTERFACE_CLIENT" "$INTERFACE_SERVER"
               if [[ "$CORE" == success && "$TOPOLOGY" == success ]]; then
                   echo 'PASS: W01 NETWORK LAB ADMISSION'
               fi
               if [[ "$CORE" == success && "$CANDIDATE" == success && "$LOCAL" == success && "$COLLISION" == success ]]; then
                   echo 'PASS: N06.E ALL EDGE CASES'
               fi
+              if [[ "$CORE" == success && "$TOPOLOGY" == success && "$CANDIDATE" == success && "$INTERFACE_CLIENT" == success && "$INTERFACE_SERVER" == success ]]; then
+                  echo 'PASS: W03 N06.I BOTH ROLES'
+              fi
           } | tee build/local-test/evidence/verdict.txt
-          test "$CORE/$TOPOLOGY/$CANDIDATE/$LOCAL/$COLLISION" = success/success/success/success/success
+          test "$CORE/$TOPOLOGY/$CANDIDATE/$LOCAL/$COLLISION/$INTERFACE_CLIENT/$INTERFACE_SERVER" = success/success/success/success/success/success/success
       - name: Upload evidence including failures
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
