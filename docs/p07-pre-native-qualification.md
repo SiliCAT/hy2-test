@@ -34,3 +34,7 @@ R01–R03 通过后评审独立接口规范与编译型实现；不预先宣称 
 ## R03.I 收尾、R03.M 实施（2026-12-15）
 
 [R03.I 实测](../results/P07/r03-interface-v0.1.md) CLOSED，双角色PASS。14/64/1514B UDP→TAP、64/1514B TAP→UDP、13/1515B入站拒绝、控制/peer、正常信号与有数据仍超时均通过。R03.M runner scripts/p07-r03-mtu-acceptance.sh 从R01衍生：每个场景先校验两端原MTU1500，再临时设置tap0/br-test；使用官方双端HY2与冻结Adapter、共用较小MTU的双向RAW/DF/ARP/TCP/UDP，1500/1280另外观察大侧1500B DF ping，不把结果预设为失败或成功。每组清理并恢复1500、比较设备身份（包括eth1）及原配置哈希。故障/INT/TERM尝试恢复，SIGKILL/宿主断开不能保证。M05恢复后完整回归。尚未实机或语法验证；R03未结项。
+
+## R03.M 与编译前专项正式收尾（2026-12-15）
+
+[R03.M](../results/P07/r03-mtu-v0.1.md) CLOSED，四组1400/1400、1280/1280、1500/1280、1500/1500全部PASS；恢复1500及设备身份。非对称额外1500B DF ping成功2/2，仅为ICMP观测，未抓包证明回程无分片。R01–R03 CLOSED；[接口行为规范 v1.0](p07-adapter-interface-v1.md) 冻结，原Python源码不变。下一步N01/N02编译型方案与移植复杂度评审，语言未决定；不提前编写候选、不合并main。

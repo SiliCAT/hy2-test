@@ -49,3 +49,7 @@ L03.02.04 Server idle20s使EOF从前三次约39.98s提前至29.971830s，支持�
 ## L04.02 功能冻结（2026-12-15）
 
 [独立实例功能验收](../results/P07/l04-independent-adapter-v0.1.md) CLOSED：新136行Python Adapter 无共享文件，root/non-root 准入通过，非root零capability完整双向1514B RAW、ARP、MTU1500 DF ping、TCP/UDP均通过；54帧33336B双向计数闭合，Server unready_drop=2、两端invalid=0。保留启动未ready帧丢弃、不缓存重传。正式服务管理尚待L04.03；参考实现语言不规定未来部署产物语言，编译版须独立等价验收。
+
+## R01–R03 编译前验收冻结（2026-12-15）
+
+官方同版本HY2可独立替换；Adapter控制/数据面接口已脱离HY2专项验收。TAP MTU由系统部署层决定，14..1514B为可变帧准入范围；1280/1400/1500及非对称共同MTU已实测通过，推荐两端一致。非对称大侧DF ping成功不证明无分片。参见[接口规范v1.0](p07-adapter-interface-v1.md)。Python参考冻结，后续musl静态独立产物须等价验收；不规定语言，不增加协议、MTU协商或自动重启逻辑。

@@ -83,3 +83,7 @@ L03.02.04 R01 PASS，Server20s时原Client运行期EOF29.971830s，相对前三�
 ## 2026-12-15 编译前准入专项
 
 用户确认先执行 [R01–R03](p07-pre-native-qualification.md)，TAP MTU 由部署层决定，1514B 为帧长度上限，不是固定帧长。主要应用为 OpenWrt，musl 静态编译为后续交付目标；语言未定。L04.02 CLOSED；正式 L04.03–05 延至编译型等价实现后。当前 R01 待实机，R02/R03 未实施，原Python和HY2基线保持。
+
+## 2026-12-15 编译前专项完成
+
+R01–R03已CLOSED，[接口规范v1.0](p07-adapter-interface-v1.md)冻结；下一步N01/N02编译型方案评审（C/Nim、musl静态），不修改参考实现。L04.03–05及F01仍待完成；OpenWrt/多架构及实际部署尚未验收。
