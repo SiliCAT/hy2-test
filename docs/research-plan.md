@@ -79,3 +79,7 @@ L03.02.03 R01 观测PASS，EOF仍39.974069s；固定quic-go源码确认默认Chr
 ## 2026-12-09 L03 收尾与换页断点
 
 L03.02.04 R01 PASS，Server20s时原Client运行期EOF29.971830s，相对前三次约39.98s提前约10s；结合固定ChromeParrot/QUIC源码，达到本项目生命周期与计时原理研究目标。L03 CLOSED，保留原L03.02历史FAIL（后续专项已验证恢复路径）；不再追加原理对照。不改变默认部署参数，不改Adapter/二进制/实验脚本，不合并main。本次收尾只归档及整理断点。详见 [L03收尾底本](p07-l03-closeout.md) 与 [L04换页断点](p07-l04-resume.md)。**L04 NOT STARTED**；下一页先讨论L04.00两独立实例准入，随后系统管理Persistent TAP、消除共享激活文件、systemd服务管理、任意启动顺序及自动故障恢复。F01尚未实施；不宣称项目已结项。
+
+## 2026-12-15 编译前准入专项
+
+用户确认先执行 [R01–R03](p07-pre-native-qualification.md)，TAP MTU 由部署层决定，1514B 为帧长度上限，不是固定帧长。主要应用为 OpenWrt，musl 静态编译为后续交付目标；语言未定。L04.02 CLOSED；正式 L04.03–05 延至编译型等价实现后。当前 R01 待实机，R02/R03 未实施，原Python和HY2基线保持。

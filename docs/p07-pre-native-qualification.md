@@ -1,0 +1,24 @@
+# R01–R03 编译前原型准入专项 v0.1
+
+2026-12-15 用户确认：先完成 R01–R03，再讨论编译型 Adapter；主要部署场景为嵌入式 OpenWrt，musl 静态链接为交付目标。冻结 Python 参考实现，不提前决定 C/Nim，不修改上游 HY2。L04.03–05 正式服务/启动/自动恢复留编译型实现等价验收后。原计划性能/压力边界不扩张。
+
+## 接口与 MTU 决策
+
+TAP MTU 由系统部署层决定；两端及接入拓扑推荐一致，不在 Adapter 内设置、协商或绑定某一 MTU。固定帧长度准入 14..1514B（不含FCS），不是固定帧长度；未建立控制时本地合法帧丢弃计数。1514B 是当前能力上限，非完整 VLAN1500/Jumbo 支持。保持 HELLO DTQTAP01 / ACK DTQACK01、心跳10s、控制超时30s、UDP idle60s及单peer语义。Linux TAP ABI、本地UDP Forwarding业务契约、HY2线上协议分别维护。官方版本替换不保证未来任意版本兼容。
+
+## R01 官方二进制替换
+
+官方 app/v2.14.0 release 2026-11-15T01:17:25Z，tag commit 前缀 c2b181e；官方 amd64 asset ID 749374869，25149602B，GitHub API digest SHA256 fc25edff9948708cb00a4ff01f3bccde677660aca050133bb1ad46c6860362d2。
+URL: https://github.com/HyNetworks/hysteria/releases/download/app/v2.14.0/hysteria-linux-amd64
+原研究产物 SHA256 eb4d9a6a29a04a6c6324d7e557db37f8b59a1d634df8afedf7e2ce4e2d8e587c，25170082B。版本相同不等于字节、构建工具链或实际依赖相同；记录 version 输出。API digest 为来源一致性校验，非独立签名。保持配置、TLS、Adapter、MTU、地址不变，官方产物并列安装 hysteria-official-v2.14.0，旧 hysteria 不覆盖。R01.00 自编译/自编译已有 L04.02.03 实测。R01.01 官方/自编译、.02 自编译/官方、.03 官方/官方，复用 R1 RAW、ARP、DF1500、TCP/UDP、权限、计数及清理断言，失败停止。新增两个 runner，原R1不变。尚待实机，未确认官方版本恢复行为或跨版本兼容。
+运行 scripts/p07-r01-official-matrix.sh，需同目录 p07-r01-l2-acceptance.sh，环境变量 DTQ_CLIENT、DTQ_SERVER、DTQ_UNDERLAY_CLIENT、DTQ_UNDERLAY_SERVER，现有两实例及冻结配方，证书未过期。官方产物保留供后续实验；无永久unit。
+
+## R02 独立启动状态
+
+不建永久服务，仅用冻结 Python 版本：client/server 先启动（间隔小于30s）、缺对端超过30s控制超时非零退出、显式重新启动、peer变化（新来源HELLO）后重新收发。分别检查进程、TAP身份、控制状态及RAW/Ping恢复。区分已有HY2按需重连路径和待验收自动恢复。R02 尚未实施。
+
+## R03 本地接口契约与 MTU 适应性
+
+独立UDP测试对端覆盖正确控制、错误/未知消息（长度14..1514的任意字节仍属于候选数据帧，不是未知控制码）、未ready帧、13/14/1514/1515B边界、超时、TERM/INT、peer约束。分别观察Adapter边界与Linux转发。MTU M01=1500已验收，M02=1400 RAW1414/DF1372，M03=1280 RAW1294/DF1252，M04=1500/1280 观察（非要求所有大帧通过），M05恢复1500并回归；仅实验设备运行期临时修改，保存基线/恢复检查、不改变冻结文件，遇失败停止且恢复。R03尚未实施。
+
+R01–R03 通过后评审独立接口规范与编译型实现；不预先宣称 C/Nim、多架构或OpenWrt已可用。不合并main。

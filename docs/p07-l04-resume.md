@@ -50,3 +50,7 @@ L04.00 [环境准入](../results/P07/l04-environment-qualification-v0.1.md) PASS
 ## 7. 当前接续断点（2026-12-15，L04.02 收尾）
 
 L04.00 PASS，L04.01 CLOSED，L04.02 CLOSED（[完整实测及冻结基线](../results/P07/l04-independent-adapter-v0.1.md)）。当前两个容器已安装原HY2及新Adapter于 /usr/local/libexec/hy2-dtq/；独立Overlay IP drop-in已配置，原四份文件未变；TLS/config在 /etc/hy2-dtq/（证书截止 2026-12-22 07:33:31 UTC）。临时实验进程全部清理，Persistent TAP保留。下一步 L04.03，先确定服务unit及依赖，验证自然超时重启；L04.04/05待实施。root/non-root准入已通过，非root完整数据面通过；root完整数据面、OpenWrt/ARM未验收。用户要求先归档后讨论编译型部署便利性，暂不改写已验收Python实现。历史第6节断点被本节取代。不合并main。
+
+## 8. 当前断点（2026-12-15）
+
+L04.02 CLOSED。用户确认 [编译前 R01–R03 专项](p07-pre-native-qualification.md)：R01官方HY2替换，R02原型独立启动状态，R03接口/MTU边界。TAP MTU由系统部署层决定、14..1514B可变长度，不做协商。R01两个新增runner已准备，待实机日志；R02/R03尚未实施。musl静态为后续交付目标，语言未锁定；L04.03–05延后，不改旧Adapter/网络配方/main。第7节历史断点由本节取代。
