@@ -29,3 +29,7 @@ Run 49509325523/job 152419624833，工具链安装和脚本语法通过；musl 1
 ## N06.I 收尾与 N06.S 准备
 
 [N06.I实测](../results/P07/n06-interface-v0.1.md) CLOSED；两角色本地接口及超长UDP拒绝全部PASS，正常/超时退出、身份保留，未覆盖超长TAP出站。N06.S runner scripts/p07-n06-startup-acceptance.sh 从R02衍生，使用N05临时同端口配置与精确native hash；五组场景，HY2先启动，Adapter先后启动/超时/显式新代/仅HY2 client重启；检查实际exe、动态bind、退出码与原设备/config hash，完整L2复测。实际Peer端口变化若未出现仅记录观察，不宣称验证。新runner尚未语法或实机验收；HY2未启动时Adapter行为另在L04.04或额外边界验证。
+
+## N06.S 收尾与 N06.M 准备
+
+[N06.S](../results/P07/n06-startup-v0.1.md) 五场景全PASS，CLOSED。N06.M runner scripts/p07-n06-mtu-acceptance.sh 从R03.M衍生，使用已验收native、临时同端口配置、实际exe与端口核验；1400/1400、1280/1280、1500/1280、1500/1500四组，保留原不对称探针为观察，MTU由部署层设定，原配置及MTU1500恢复。暂未语法/实机验收，不覆盖运行中MTU变化或超长TAP出站。N06.D及额外边界随后。
