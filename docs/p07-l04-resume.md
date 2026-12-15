@@ -134,3 +134,7 @@ N06/W01–W03 CLOSED。N07.01 [候选准入](p07-n07-multiarch-plan.md) 实施�
 ## 28. 当前断点（N07.01 CLOSED；N07.02待CI）
 
 [N07.01](../results/P07/n07-candidate-admission-v0.1.md) 两工作流全部PASS，重新编译ELF字节同原N04。N07.02 [LP64矩阵](p07-n07-multiarch-plan.md)已准备，待amd64/arm64与冻结回归CI审核。原C、N06.I/E业务及部署不改。ARMv5/N07.03–05、L04.03–05、F01待实施。
+
+## 29. 当前断点（N07.02 CLOSED；N07.03待CI）
+
+[N07.02](../results/P07/n07-lp64-native-v0.1.md) amd64 42656B、arm64 67208B原生功能均PASS；N07.03 [ARMv5交叉构建](p07-n07-multiarch-plan.md)准备，待首次CI ELF/ABI/QEMU CLI，真实TAP留N07.04。原C/LP64/部署不变，N07.05/L04.03–05/F01待实施。

@@ -1,0 +1,74 @@
+name: P07 N07.03 ARMv5 cross qualification
+
+on:
+  push:
+    branches:
+      - 'test/p07-external-tap'
+    paths:
+      - '.github/workflows/p07-native-armv5.yml'
+      - 'scripts/p07-native-build-armv5.sh'
+      - 'prototypes/external-tap/native/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  armv5:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare build evidence
+        run: |
+          mkdir -p build/native-armv5/evidence
+          printf 'run_id=%s\nrun_attempt=%s\nresearch_commit=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" > build/native-armv5/evidence/ci.txt
+          bash -n scripts/p07-native-build-armv5.sh
+          sha256sum scripts/p07-native-build-armv5.sh > build/native-armv5/evidence/script.sha256
+      - name: Install cross qualification tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl zstd qemu-user binutils file
+          dpkg-query -W curl zstd qemu-user binutils file > build/native-armv5/evidence/host-tools.txt
+      - name: Build and qualify ARMv5
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/p07-native-build-armv5.sh build/native-armv5 2>&1 | tee build/native-armv5/evidence/build.log
+      - name: Record build-side candidate identity
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          root=pathlib.Path("build/native-armv5/dist")
+          name="hy2-adapter-linux-armv5"
+          source="prototypes/external-tap/native/adapter.c"
+          digest, filename=(root/"SHA256SUMS").read_text().split()
+          data=(root/name).read_bytes()
+          assert filename==name and hashlib.sha256(data).hexdigest()==digest
+          record=json.dumps(dict(schema=1, arch="armv5", binary=name, sha256=digest, size=len(data),
+              source=source, source_sha256=hashlib.sha256(pathlib.Path(source).read_bytes()).hexdigest(),
+              commit=os.environ["GITHUB_SHA"], run_id=os.environ["GITHUB_RUN_ID"],
+              run_attempt=os.environ["GITHUB_RUN_ATTEMPT"]), sort_keys=True, indent=2)+"\n"
+          (root/"candidate.json").write_text(record)
+          pathlib.Path("build/native-armv5/evidence/candidate.json").write_text(record)
+          print(record)
+          PY
+      - name: Upload evidence including failure
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: p07-n07-build-evidence-armv5-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/native-armv5/evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload qualified cross candidate
+        if: ${{ success() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: p07-n07-armv5-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/native-armv5/dist/
+          if-no-files-found: error
+          retention-days: 30

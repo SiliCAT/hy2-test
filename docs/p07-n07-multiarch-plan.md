@@ -19,3 +19,7 @@
 ## N07.01 CLOSED；N07.02 LP64 双架构实施
 
 [N07.01实测](../results/P07/n07-candidate-admission-v0.1.md) 双工作流全部PASS，新旧ELF字节相同。N07.02 将原候选调度改为matrix调用同一repo内 reusable workflow，每架构独立build/test job outputs及Artifact命名，避免matrix覆盖身份。amd64 Ubuntu24.04、arm64 Ubuntu24.04-arm，native执行；新增LP64构建脚本衍生原N04，严格UAPI编译及CLI，增加目标ifreq/ioctl/ELF静态断言。原N04脚本和冻结工作流保留；验证器显式arch/ELF machine，默认amd64。W01/P01.01仅放行x86_64/aarch64且64位小端Python，保留原ifreq探针与业务断言，以各架构build ABI静态断言及真实TAP试验佐证；不适用于32位。N06.I/E业务代码及C不改。两架构完整门禁、负向身份及冻结回归均待CI；不宣称ARMv5、真实目标部署或完全可复现。未发布Release。
+
+## N07.02 CLOSED；N07.03 ARMv5 专项实施
+
+[N07.02](../results/P07/n07-lp64-native-v0.1.md) amd64/arm64原生构建和完整本地功能回归全部PASS，冻结回归及P01亦PASS。N07.03针对Pogoplug/Kirkwood选择OpenWrt 25.12.0 kirkwood/generic官方独立toolchain（非SDK），GCC14.3.0 musl EABI；发布目录 https://downloads.openwrt.org/releases/25.12.0/targets/kirkwood/generic/ 公布archive SHA256 f613aae4e12197da42d4a18a8e5b729d3c6770e48c723b98c7f2090add543a1e。固定release不是追踪latest，不声称独立签名验证。CI下载后严格hash，交叉工具链位置/target/libc归属检查，使用目标工具链自带UAPI（不混host headers），显式-march=armv5te -marm -mfloat-abi=soft -mlittle-endian，宏检查及最终ELF32/ARM/EABI5/soft-float/CPU arch/静态链接，ILP32 ifreq32/offset16/ioctl静态断言及QEMU arm926 ABI/CLI，原C不改。QEMU user仅运行ABI/CLI，不验证真实ARM内核TAP或HY2；N07.04再对目标设备进行实机验证。独立armv5工作流，不重跑或修改LP64矩阵。工具链解包目录、交叉编译器可运行性、readelf attributes及QEMU均待首次CI，失败保留证据，不自动放宽CPU/ABI门禁。N07.03待验收，未发布Release。

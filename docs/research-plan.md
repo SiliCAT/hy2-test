@@ -117,3 +117,5 @@ W03本地接口自动化CLOSED，[证据](../results/P07/w03-interface-regressio
 N07.01候选准入实施完成待CI，原冻结和新构建两套amd64对照；后续N07.02多架构。
 
 N07.01 [CLOSED](../results/P07/n07-candidate-admission-v0.1.md)；N07.02 amd64/arm64原生构建/自动化回归矩阵已准备待CI。
+
+N07.02 [CLOSED](../results/P07/n07-lp64-native-v0.1.md)，N07.03独立ARMv5官方Kirkwood交叉工具链配方待CI。
