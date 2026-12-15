@@ -82,3 +82,7 @@ L04.02 CLOSED；R01/R02/R03.I/R03.M全部CLOSED。[R03.M实测](../results/P07/r
 ## 15. 当前断点（N02.03决策、N03/N04候选）
 
 用户批准纯C+musl静态路线，N02.03 CLOSED。已提交原生候选、amd64构建/ABI/CLI准入工作流，[设计](p07-native-implementation.md)。待CI日志审核；N03/N04未验收，不宣称TAP数据面通过。两份Python参考及原配置不变。N05/N06/N07、L04.03–05、F01待实施。第14节为历史断点。
+
+## 16. 当前断点（N04 CLOSED）
+
+[N04](../results/P07/n04-native-amd64-v0.1.md) amd64 musl构建准入PASS，修订2527457，run49509725742，42,656B binary artifact16862224379。N05新runner待实机三组混合/原生互通；未修改生产部署、原参考及main。第15节为历史断点。

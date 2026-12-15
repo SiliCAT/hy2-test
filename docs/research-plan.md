@@ -91,3 +91,5 @@ R01–R03已CLOSED，[接口规范v1.0](p07-adapter-interface-v1.md)冻结；下
 N02.01/.02 三要素及双通道准入实测CLOSED；[CLI v1.1](p07-adapter-cli-v1.1.md)冻结，N02.03语言评审未决定。
 
 N02.03 已确定纯C+musl静态路线；[N03/N04原生候选与准入](p07-native-implementation.md)已准备，待首次CI证据。
+
+N03候选已构建，N04 amd64准入CLOSED；[证据](../results/P07/n04-native-amd64-v0.1.md)，N05互通runner已准备，待实机。
