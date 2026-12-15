@@ -131,3 +131,5 @@ N07.04.02 ARMv5 [控制面](../results/P07/n07-target-armv5-control-v0.1.md) CLO
 N07.04.03 [三架构共享本地功能回归](../results/P07/n07-target-armv5-data-v0.1.md) CLOSED；N07.04.04资源专项待真实设备。
 
 N07.04.04 [ARMv5运行资源基线](../results/P07/n07-target-armv5-resource-v0.1.md) CLOSED；ARMv5目标本地验收完成，ARM64实际目标与N07.05正式交付仍待。
+
+2026-12-15 实验暂停，当前断点见 [P07/N07 实验暂停与接续断点](p07-n07-experiment-checkpoint.md)。ARM64实际目标、N07.05及后续部署待恢复；独立理论讨论不改变已冻结实验成果。

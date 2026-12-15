@@ -162,3 +162,7 @@ N06/W01–W03 CLOSED。N07.01 [候选准入](p07-n07-multiarch-plan.md) 实施�
 ## 35. 当前断点（SandPlug N07.04.04 CLOSED）
 
 [ARMv5资源](../results/P07/n07-target-armv5-resource-v0.1.md) 两角色全PASS，RSS52/PSS48/Anon12/Shmem40KiB共20个采样点一致，每角色1000对1514B帧，Adapter CPU1.571%单核，非完整HY2或极限性能。ARMv5 N07.04.01–04全部CLOSED。ARM64真实目标先现有p07-n07-target-preflight.sh及冻结候选；N07.05待正式归档（Artifact2027-01-14到期），Release需授权。L04.03–05、F01待实施。原C、脚本及main不变。
+
+## 36. 实验暂停断点（2026-12-15）
+
+用户要求暂停当前实验、转入独立理论讨论。正式接续底本：[P07/N07 实验暂停与接续断点](p07-n07-experiment-checkpoint.md)。ARMv5 N07.04.01–04 CLOSED；恢复时从ARM64目标设备只读准入开始，N07.05长期归档、L04.03–05/F01待实施。Artifact到期前保存，理论讨论不自动改变冻结实现。
