@@ -58,3 +58,7 @@ L04.02 CLOSED。用户确认 [编译前 R01–R03 专项](p07-pre-native-qualifi
 ## 9. 当前断点（2026-12-15，R01收尾）
 
 [R01](../results/P07/r01-official-hy2-v0.1.md) CLOSED，官方/自编译三新增组合全部PASS。两端并列安装官方 hysteria-official-v2.14.0，原 hysteria 不变；后续优先官方。R02 runner 已提交，待实机，R03未实施。参见 [专项计划](p07-pre-native-qualification.md)。不改Python、HY2原二进制、networkd或main；编译语言未选，L04.03–05延后。
+
+## 10. 当前断点（2026-12-15，R02收尾）
+
+[R02](../results/P07/r02-startup-v0.1.md) CLOSED。下一步 R03.I 本地接口行为，使用 p07-r03-interface.py，在两个现有实验实例分别运行client/server测试，无HY2进程；R03.M尚未实施。官方HY2、原Python、网络配置均不修改。后续 musl静态编译语言待选，L04.03–05延后。详见专项计划。

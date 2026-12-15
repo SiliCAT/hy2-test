@@ -26,3 +26,7 @@ R01–R03 通过后评审独立接口规范与编译型实现；不预先宣称 
 ## R01 收尾、R02 实施（2026-12-15）
 
 [R01 实测](../results/P07/r01-official-hy2-v0.1.md) CLOSED。后续使用官方双端v2.14.0。R02 runner scripts/p07-r02-startup-acceptance.sh 由R01验收衍生，五个独立场景 client-first、server-first（首端12s未ready后启动对端）、client-timeout、server-timeout（自然exit1，显式新代接入并复用完整功能测试，覆盖.05）、peer-change（只重启HY2 Client、保留两端Adapter PID，观测PEER_CHANGED；如端口复用或无marker则仅记录未证实动态变化，R03独立UDP对端定向验证）。两端HY2先ready，未验证本地HY2延迟启动；留L04.04。临时unit无自动重启，沿用原配置及清理。R02尚未实机；R03未实施。
+
+## R02 收尾、R03.I 实施（2026-12-15）
+
+[R02 实测](../results/P07/r02-startup-v0.1.md) CLOSED；五场景PASS，双端自然超时exit1、显式新代恢复，HY2 Client重启时Server peer 39619→41989，Adapter PID不变。R03.I 新脚本 scripts/p07-r03-interface.py，在各实验容器以root运行测试工具，实际Adapter以hy2-tap零capability运行；不启动HY2、不改网络配置。测试UDP ingress 13/14/1514/1515及64B、TAP egress 64/1514、未ready丢弃、错误控制与peer、Server主动更换peer、Client TERM/Server INT、有效数据不能延长控制超时。短帧通过TAP注入与实际内核捕获分开解释；TAP端超限帧不强制在MTU1500下注入。等待实机；R03.M随后单独实施。已知脚本尚未实机及语法验证。
