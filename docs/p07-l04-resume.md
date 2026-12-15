@@ -98,3 +98,7 @@ L04.02 CLOSED；R01/R02/R03.I/R03.M全部CLOSED。[R03.M实测](../results/P07/r
 ## 19. 当前断点（N06.S CLOSED）
 
 [N06.S](../results/P07/n06-startup-v0.1.md) 五组PASS；原生候选保持不变。N06.M四组MTU runner已准备待实机，后续N06.D及额外边界、N07、L04.03–05。第18节为历史断点。
+
+## 20. 当前断点（N06.M CLOSED）
+
+[N06.M](../results/P07/n06-mtu-v0.1.md) 四组MTU全PASS；同一原生候选不变，N06.D双通道runner准备完成待实机。之后剩余边界审核、N07及L04.03–05。第19节为历史断点。

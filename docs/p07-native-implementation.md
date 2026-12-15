@@ -33,3 +33,7 @@ Run 49509325523/job 152419624833，工具链安装和脚本语法通过；musl 1
 ## N06.S 收尾与 N06.M 准备
 
 [N06.S](../results/P07/n06-startup-v0.1.md) 五场景全PASS，CLOSED。N06.M runner scripts/p07-n06-mtu-acceptance.sh 从R03.M衍生，使用已验收native、临时同端口配置、实际exe与端口核验；1400/1400、1280/1280、1500/1280、1500/1500四组，保留原不对称探针为观察，MTU由部署层设定，原配置及MTU1500恢复。暂未语法/实机验收，不覆盖运行中MTU变化或超长TAP出站。N06.D及额外边界随后。
+
+## N06.M 收尾与 N06.D 准备
+
+[N06.M实测](../results/P07/n06-mtu-v0.1.md) 四组PASS，CLOSED；MTU部署层职责不变。N06.D runner scripts/p07-n06-dual-acceptance.sh 从N02.02衍生，仅dual模式、精确native hash、实际exe/权限/端口检查、原有主通道完整L2及12帧双通道交错隔离，新增每通道双向统计闭合门禁。临时第二TAP/Bridge与client配置，原配置不改；脚本待语法/实机。N06剩余边界及N07随后。

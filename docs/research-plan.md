@@ -99,3 +99,5 @@ N05交叉互通CLOSED，[证据](../results/P07/n05-interoperability-v0.1.md)。
 N06.I本地原生接口CLOSED，[归档](../results/P07/n06-interface-v0.1.md)，N06.S启动/生命周期回归准备完成，待实机。
 
 N06.S生命周期CLOSED，[实测](../results/P07/n06-startup-v0.1.md)；N06.M四组MTU回归待实机。
+
+N06.M MTU回归CLOSED，[归档](../results/P07/n06-mtu-v0.1.md)；N06.D原生双通道回归待实机。
