@@ -70,3 +70,7 @@ R01/R02 CLOSED；[R03.I](../results/P07/r03-interface-v0.1.md) CLOSED，R03.M �
 ## 12. 当前断点（2026-12-15，R01–R03全部收尾）
 
 L04.02 CLOSED；R01/R02/R03.I/R03.M全部CLOSED。[R03.M实测](../results/P07/r03-mtu-v0.1.md)、[接口规范v1.0](p07-adapter-interface-v1.md)。双容器保持官方HY2与自编译并列、冻结Python、原网络配置；MTU已恢复1500，临时进程清理。下一步N01/N02评审 C/Nim + musl静态交付，尚未选语言或编写候选；L04.03–05正式服务及自动恢复、F01仍待实施。接口/原型测试不等于OpenWrt实机或生产验收。证书期限仍需留意。第11节历史断点由本节取代。
+
+## 13. 当前断点（N02 三要素候选）
+
+用户确认三个必填要素 role/--tap/--port；Client动态源端口、Server固定业务端口自动学习peer，固定loopback。详见 [N02候选](p07-n02-port-contract.md)。新增候选和单/双通道runner，待实机；不修改已冻结v1.0/Python参考/网络配置/main。N02.03语言与musl评审在准入后。
