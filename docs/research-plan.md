@@ -133,3 +133,7 @@ N07.04.03 [三架构共享本地功能回归](../results/P07/n07-target-armv5-da
 N07.04.04 [ARMv5运行资源基线](../results/P07/n07-target-armv5-resource-v0.1.md) CLOSED；ARMv5目标本地验收完成，ARM64实际目标与N07.05正式交付仍待。
 
 2026-12-15 实验暂停，当前断点见 [P07/N07 实验暂停与接续断点](p07-n07-experiment-checkpoint.md)。ARM64实际目标、N07.05及后续部署待恢复；独立理论讨论不改变已冻结实验成果。
+
+## 2026-12-15 公网独立实验 E00–E06.02 归档
+
+原 P07/N07 暂停断点保持。独立公网原版 HY2 v2.14.0 双端部署、TLS/认证、零 Capability Server 实际转发及 Datagram 长度边界 E00–E06.02/R CLOSED；[实测与源码归档](../results/P07/e00-e06-public-datagram-v0.1.md)，[逐包样本](../results/P07/e06-datagram-samples-v0.1.csv)。65次尝试，56次完整回送、9次超限超时；固定目标地址4072/4073 B边界与源码一致。下一断点 E06.03.A 低速连续功能验证，尚未执行；不修改冻结 Adapter 或 HY2、不以性能作为 P07 准入门槛，完整性能及长期压力仍属后续独立研究。TF 暂停；N07 与 L04.03–05/F01 原断点不变。
