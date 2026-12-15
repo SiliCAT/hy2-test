@@ -44,3 +44,5 @@ R01–R03 通过后评审独立接口规范与编译型实现；不预先宣称 
 R01–R03保持CLOSED。新增 [三要素接口准入专项](p07-n02-port-contract.md)，独立候选，不改冻结参考；先单通道、再双通道实测，随后C/Nim评审。
 
 N02.01/.02 已CLOSED，[CLI v1.1](p07-adapter-cli-v1.1.md)冻结；N02.03待评审。原R01–R03保持CLOSED。
+
+N02.03 CLOSED，纯C+musl静态路线；[N03/N04](p07-native-implementation.md)候选及构建准入已准备，待CI证据，不修改Python。

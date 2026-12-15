@@ -1,0 +1,15 @@
+# N02.03 / N03 / N04 原生实现设计与准入
+
+2026-12-15 用户批准纯C + musl静态编译路线，N02.03 CLOSED。N03 候选源文件 prototypes/external-tap/native/adapter.c；N04 首次 amd64 build/ELF/ABI/CLI smoke 工作流 .github/workflows/p07-native-build.yml；脚本 scripts/p07-native-build-amd64.sh。尚未有构建日志或实机证据，不能宣称 N03/N04 验收通过。保持两个Python参考、v1.0及CLI v1.1、原HY2、网络配方不变，不合并main。
+
+## 实现选择
+- C11 + 目标Linux UAPI/POSIX；纯C单文件、单线程、poll 250ms、单调时钟毫秒精度、10s HELLO/30s控制超时，uint64计数。无第三方库，无业务路径主动malloc；不承诺libc内部无分配。
+- 严格三要素 CLI：role在前，--tap NAME和--port PORT可交换顺序，不接受重复选项、额外参数、非法名称或端口；独立--help不算业务配置。语法错误exit2，设备/系统调用错误exit1；正常TERM/INT exit0，控制超时exit1。保留JSON Lines事件、字段及计数；错误诊断stderr，非Python traceback。TAP名称JSON转义。
+- Linux ifreq、TUNSETIFF/TUNGETIFF等目标头文件定义；不硬编码amd64布局。先检查已有设备/UP，后校验身份、TAP、persist、单队列/no vnet header；不自行配置MTU/网桥。root预检竞态不保证原子attach-only。
+- Client bind(0)后检查本身端口不是目标业务端口；若碰撞关闭重试至多16次，失败退出，不会向自身发HELLO。不能保证为其他通道预留未监听端口；部署层仍负责统一端口规划。Server固定监听并自动学习peer。不增加地址/心跳/MTU参数。
+- 固定1515B缓冲（1514+1），UDP及TAP截断的超长数据仍按长度拒绝；一次数据报或帧对应一次完整写入，短写失败，不补发剩余字节。保留原控制消息优先处理顺序及未ready行为。当前采用阻塞I/O，如参考实现；压力/阻塞行为未验收，信号处理不使用SA_RESTART，EINTR可中断或重试。异常路径仍需测试。
+- 编译流程先amd64，Ubuntu24.04 CI 使用发行版musl-tools及linux-libc-dev，记录实际软件包版本和编译器日志。仅将Linux UAPI目录加入musl头文件搜索，避免混用glibc头文件。-Os/-static/严格warnings/strip，ELF无INTERP/NEEDED/DYNAMIC；目标ABI探针单独构建，CLI负向检查不操作现存TAP。当前工具链包版本尚未锁定，非可复现交付声明；N07再冻结多架构工具链。
+- Actions现有checkout/upload-artifact固定提交沿用。CI不执行TAP功能，不动实机容器。Artifact仅供候选测试，不发布Release。
+
+## 后续门禁
+N03源代码/编译检查，N04实际musl构建及ABI证据；日志通过后 N05 采用最新Python adapter-ports.py/native 双方向混合及native/native，独立安装候选、临时配置，不覆盖参考；N06复用R02/R03.I/M及N02多通道/权限/边界，包含动态端口、信号、异常等价性；N07 amd64/arm64/ARMv5软浮点等目标实际构建/运行及资源观察，架构与ABI以目标为准。L04.03–05及F01仍待完成。

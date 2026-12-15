@@ -78,3 +78,7 @@ L04.02 CLOSED；R01/R02/R03.I/R03.M全部CLOSED。[R03.M实测](../results/P07/r
 ## 14. 当前断点（N02.01/.02 CLOSED）
 
 单/双通道全部实测PASS，[归档](../results/P07/n02-port-contract-v0.1.md)，[CLI v1.1](p07-adapter-cli-v1.1.md)冻结。旧参考及新候选均保留，原部署未改变。下一步N02.03 C/Nim + musl静态路线评审，未选择语言或编写native。留意动态端口自占边界及后续L04.04启动测试。第13节为历史断点。
+
+## 15. 当前断点（N02.03决策、N03/N04候选）
+
+用户批准纯C+musl静态路线，N02.03 CLOSED。已提交原生候选、amd64构建/ABI/CLI准入工作流，[设计](p07-native-implementation.md)。待CI日志审核；N03/N04未验收，不宣称TAP数据面通过。两份Python参考及原配置不变。N05/N06/N07、L04.03–05、F01待实施。第14节为历史断点。
