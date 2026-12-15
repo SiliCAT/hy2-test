@@ -16,6 +16,7 @@ SHA = "69c549119dd7ea9f4e9383ca05abae4e53ddabeff8566d33a8a10b7ba5c6a97f"
 HELLO, ACK = b"DTQTAP01", b"DTQACK01"
 TAP = "n06e-tap"
 PORT = 19002
+TEST_USER = "hy2-tap"
 RANGE = "/proc/sys/net/ipv4/ip_local_port_range"
 RESERVED = "/proc/sys/net/ipv4/ip_local_reserved_ports"
 
@@ -62,7 +63,7 @@ class Adapter:
         self.role = role
         self.port = port
         self.log = tempfile.TemporaryFile()
-        u = pwd.getpwnam("hy2-tap")
+        u = pwd.getpwnam(TEST_USER)
         try:
             self.p = subprocess.Popen([binary, role, "--tap", TAP, "--port", str(port)],
                                       user=u.pw_uid, group=u.pw_gid, extra_groups=[],
@@ -91,7 +92,7 @@ class Adapter:
         assert e["tap"] == TAP and e["ifindex"] == link()["ifindex"]
         assert addr[0] == "127.0.0.1" and 1 <= addr[1] <= 65535
         assert (addr[1] != self.port if self.role == "client" else addr[1] == self.port)
-        u = pwd.getpwnam("hy2-tap")
+        u = pwd.getpwnam(TEST_USER)
         with open("/proc/%d/status" % self.p.pid) as f:
             status = dict(l.split(":", 1) for l in f if ":" in l)
         assert all(int(x) == u.pw_uid for x in status["Uid"].split())
@@ -226,12 +227,18 @@ def busy_server(binary, before):
     print("PASS: N06.E occupied server port fails safely", flush=True)
 
 def main():
+    global TEST_USER
     p = argparse.ArgumentParser()
     p.add_argument("binary")
     p.add_argument("parent_netns", help="readlink /proc/self/ns/net before unshare")
     p.add_argument("mode", choices=("local", "collision", "all"))
     p.add_argument("--expected-sha256", default=SHA)
+    p.add_argument("--user", default=TEST_USER, help="existing non-root TAP owner and process identity")
     args = p.parse_args()
+    u = pwd.getpwnam(args.user)
+    if u.pw_uid == 0 or u.pw_gid == 0:
+        p.error("non-root UID and GID required")
+    TEST_USER = u.pw_name
     if not re.fullmatch(r"[0-9a-f]{64}", args.expected_sha256):
         p.error("invalid expected SHA256")
     binary = os.path.abspath(args.binary)
@@ -243,12 +250,12 @@ def main():
         assert hashlib.sha256(f.read()).hexdigest() == args.expected_sha256, "candidate SHA256 mismatch"
     print("N06.E isolated namespace", current, "parent", args.parent_netns, flush=True)
     cmd("ip", "link", "set", "lo", "up")
-    cmd("ip", "tuntap", "add", "dev", TAP, "mode", "tap", "user", "hy2-tap")
+    cmd("ip", "tuntap", "add", "dev", TAP, "mode", "tap", "user", str(u.pw_uid))
     try:
         cmd("ip", "link", "set", "dev", TAP, "mtu", "4096", "addrgenmode", "none", "up")
         l = link()
         before = (l["ifindex"], l["address"], l["mtu"])
-        assert before[2] == 4096 and l["linkinfo"]["info_data"]["user"] == "hy2-tap"
+        assert before[2] == 4096 and str(l["linkinfo"]["info_data"]["user"]) in (u.pw_name, str(u.pw_uid))
         idle(before)
         if args.mode in ("local", "all"):
             for role in ("client", "server"):

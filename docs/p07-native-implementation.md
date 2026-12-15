@@ -69,3 +69,5 @@ N07.03首次编译/ABI/QEMU CLI全PASS，[记录](../results/P07/n07-armv5-cross
 N07.03/A [补充指令审计](../results/P07/n07-armv5-isa-audit-v0.1.md) CLOSED（构建范围）；N07.04.01目标机只读预检脚本已准备，实机未执行。
 
 N07.04.01 ARMv5 SandPlug [原生CLI](../results/P07/n07-target-armv5-preflight-v0.1.md) CLOSED；N07.04.02临时TAP/control两角色专项待实机，低资源串行，不改C。
+
+N07.04.02 [SandPlug控制面](../results/P07/n07-target-armv5-control-v0.1.md) CLOSED；N07.04.03复用N06.I/E、现有非root账户参数、独立ARMv5数据面runner待实机及LP64回归。C不变。

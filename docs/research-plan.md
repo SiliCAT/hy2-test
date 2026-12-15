@@ -125,3 +125,5 @@ N07.03首轮交叉构建PASS，[实测](../results/P07/n07-armv5-cross-v0.1.md)�
 N07.03/A [CLOSED](../results/P07/n07-armv5-isa-audit-v0.1.md)（构建与静态审计），N07.04.01目标设备只读预检准备完成待实机。
 
 N07.04.01 ARMv5 [原生CLI准入](../results/P07/n07-target-armv5-preflight-v0.1.md) CLOSED；N07.04.02隔离TAP/control专项待实机。
+
+N07.04.02 ARMv5 [控制面](../results/P07/n07-target-armv5-control-v0.1.md) CLOSED；N07.04.03共享N06.I/E数据面回归及ARMv5隔离执行器待实机/CI。

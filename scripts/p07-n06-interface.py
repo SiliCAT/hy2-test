@@ -17,6 +17,7 @@ import time
 BIN = None
 SHA = "69c549119dd7ea9f4e9383ca05abae4e53ddabeff8566d33a8a10b7ba5c6a97f"
 PORT = 19002
+TEST_USER = "hy2-tap"
 HELLO, ACK = b"DTQTAP01", b"DTQACK01"
 
 def cmd(*args):
@@ -53,7 +54,8 @@ def preflight(expected_sha256):
     t = link("tap0")
     d = t["linkinfo"]["info_data"]
     assert t["mtu"] == link("br-test")["mtu"] == 1500
-    assert t["master"] == "br-test" and d["persist"] and d["user"] == "hy2-tap"
+    u = pwd.getpwnam(TEST_USER)
+    assert t["master"] == "br-test" and d["persist"] and str(d["user"]) in (u.pw_name, str(u.pw_uid))
     assert [x["ifname"] for x in json.loads(cmd("ip", "-json", "link", "show", "master", "br-test"))] == ["tap0"]
     idle()
     return identity()
@@ -88,7 +90,7 @@ class Adapter:
     def __init__(self, role):
         self.role = role
         self.log = tempfile.TemporaryFile()
-        u = pwd.getpwnam("hy2-tap")
+        u = pwd.getpwnam(TEST_USER)
         try:
             self.proc = subprocess.Popen(
                 [BIN, role, "--tap", "tap0", "--port", str(PORT)],
@@ -116,7 +118,7 @@ class Adapter:
         addr = tuple(event["bind"])
         assert addr[0] == "127.0.0.1" and 1 <= addr[1] <= 65535
         assert (addr[1] != PORT if self.role == "client" else addr[1] == PORT), event
-        u = pwd.getpwnam("hy2-tap")
+        u = pwd.getpwnam(TEST_USER)
         with open(f"/proc/{self.proc.pid}/status") as f:
             status = dict(line.split(":",1) for line in f if ":" in line)
         assert all(int(x) == u.pw_uid for x in status["Uid"].split())
@@ -257,12 +259,17 @@ def run(role, timeout_test):
             a.close()
 
 def main():
-    global BIN
+    global BIN, TEST_USER
     p = argparse.ArgumentParser()
     p.add_argument("role", choices=("client", "server"))
     p.add_argument("binary")
     p.add_argument("--expected-sha256", default=SHA)
+    p.add_argument("--user", default=TEST_USER, help="existing non-root TAP owner and process identity")
     args = p.parse_args()
+    u = pwd.getpwnam(args.user)
+    if u.pw_uid == 0 or u.pw_gid == 0:
+        p.error("non-root UID and GID required")
+    TEST_USER = u.pw_name
     if not re.fullmatch(r"[0-9a-f]{64}", args.expected_sha256):
         p.error("invalid expected SHA256")
     BIN = os.path.abspath(args.binary)
