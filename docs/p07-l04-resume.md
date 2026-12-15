@@ -106,3 +106,7 @@ L04.02 CLOSED；R01/R02/R03.I/R03.M全部CLOSED。[R03.M实测](../results/P07/r
 ## 21. 当前断点（N06.D CLOSED）
 
 [N06.D](../results/P07/n06-dual-v0.1.md) 双通道PASS，N06.I/S/M/D全部CLOSED。N06.E隔离边界runner准备完成，待实机（超长TAP、端口冲突及本地监听延迟），随后综合收尾及N07。原C/Python和部署不变。第20节为历史断点。
+
+## 22. 当前断点（W01/W02工作流实验床）
+
+原pve:hy2-test已销毁，用户批准以[工作流实验环境](workflow-network-lab.md)推进N06.E。W01/W02新脚本/工作流准备完成，待首次CI日志；同一N04 ELF，不重编译。N06.I/S/M/D CLOSED，N06.E待实测，N07及L04.03–05待实施。原双容器和main不变。

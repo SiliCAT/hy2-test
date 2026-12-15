@@ -1,0 +1,156 @@
+name: P07 native local network lab
+
+on:
+  push:
+    branches:
+      - 'test/p07-external-tap'
+    paths:
+      - '.github/workflows/p07-native-local-test.yml'
+      - 'scripts/lab-preflight.sh'
+      - 'scripts/p01-tap-preflight.sh'
+      - 'scripts/p07-n06-edge.py'
+      - 'scripts/p07-n06-edge-run.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  n06-edge-amd64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare evidence and verify syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/local-test/evidence build/local-test/input
+          printf 'research_commit=%s\nrun_id=%s\nrun_attempt=%s\nrunner_os=%s\nrunner_arch=%s\n' \
+              "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RUNNER_OS" "$RUNNER_ARCH" \
+              > build/local-test/evidence/ci.txt
+          for f in scripts/lab-preflight.sh scripts/p01-tap-preflight.sh scripts/p07-n06-edge-run.sh; do
+              bash -n "$f"
+          done
+          python3 -c 'import pathlib; p=pathlib.Path("scripts/p07-n06-edge.py"); compile(p.read_bytes(),str(p),"exec")'
+          sha256sum scripts/lab-preflight.sh scripts/p01-tap-preflight.sh \
+              scripts/p07-n06-edge-run.sh scripts/p07-n06-edge.py \
+              > build/local-test/evidence/scripts.sha256
+      - name: Prepare temporary VM tools and test identity
+        id: setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends iproute2 util-linux python3 kmod curl file binutils
+              if [[ ! -c /dev/net/tun ]]; then
+                  sudo modprobe tun
+              fi
+              test -c /dev/net/tun
+              sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin hy2-tap
+              id hy2-tap
+              uname -a
+              dpkg-query -W iproute2 util-linux python3 kmod
+              ls -l /dev/net/tun
+          } 2>&1 | tee build/local-test/evidence/setup.log
+      - name: W01 core namespace and TAP admission
+        id: core
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo bash scripts/lab-preflight.sh core 2>&1 | tee build/local-test/evidence/w01-core.log
+      - name: W01 extended topology admission
+        id: topology
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo bash scripts/lab-preflight.sh topology 2>&1 | tee build/local-test/evidence/w01-topology.log
+      - name: Retrieve exact N04 candidate (no rebuild)
+        id: candidate
+        if: ${{ !cancelled() && steps.core.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+              cd build/local-test/input
+              curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+                  -H "Authorization: Bearer $GH_TOKEN" \
+                  -H 'Accept: application/vnd.github+json' \
+                  "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/16862224379/zip" \
+                  -o candidate.zip
+              printf '%s  %s\n' \
+                  633fcae5f829b158d6ee614e55c7de72ec2c0b6e2f436ce8d1c46e9b9d4b4d77 candidate.zip |
+                  sha256sum -c -
+              python3 - <<'PY'
+          import hashlib, pathlib, zipfile
+          name="hy2-adapter-linux-amd64"
+          expected="69c549119dd7ea9f4e9383ca05abae4e53ddabeff8566d33a8a10b7ba5c6a97f"
+          with zipfile.ZipFile("candidate.zip") as z:
+              assert sorted(z.namelist())==sorted([name,"SHA256SUMS"])
+              assert z.testzip() is None
+              data=z.read(name)
+              assert len(data)==42656 and hashlib.sha256(data).hexdigest()==expected
+              assert z.read("SHA256SUMS").decode().split()==[expected,name]
+              pathlib.Path(name).write_bytes(data)
+          print("PASS: exact N04 candidate ZIP, manifest and binary")
+          PY
+              chmod 0755 hy2-adapter-linux-amd64
+              file hy2-adapter-linux-amd64
+              readelf -h -l -d -W hy2-adapter-linux-amd64
+              sha256sum hy2-adapter-linux-amd64
+              ./hy2-adapter-linux-amd64 --help
+          } 2>&1 | tee build/local-test/evidence/candidate.log
+      - name: W02 N06.E local boundary cases
+        id: local
+        if: ${{ !cancelled() && steps.core.outcome == 'success' && steps.candidate.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo bash scripts/p07-n06-edge-run.sh build/local-test/input/hy2-adapter-linux-amd64 local \
+              2>&1 | tee build/local-test/evidence/n06e-local.log
+      - name: W02 N06.E forced port collision
+        id: collision
+        if: ${{ !cancelled() && steps.core.outcome == 'success' && steps.candidate.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo bash scripts/p07-n06-edge-run.sh build/local-test/input/hy2-adapter-linux-amd64 collision \
+              2>&1 | tee build/local-test/evidence/n06e-collision.log
+      - name: Record independent verdicts
+        if: ${{ always() }}
+        shell: bash
+        env:
+          CORE: ${{ steps.core.outcome }}
+          TOPOLOGY: ${{ steps.topology.outcome }}
+          CANDIDATE: ${{ steps.candidate.outcome }}
+          LOCAL: ${{ steps.local.outcome }}
+          COLLISION: ${{ steps.collision.outcome }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/local-test/evidence
+          {
+              printf 'W01 core=%s topology=%s\n' "$CORE" "$TOPOLOGY"
+              printf 'W02 candidate=%s local=%s collision=%s\n' "$CANDIDATE" "$LOCAL" "$COLLISION"
+              if [[ "$CORE" == success && "$TOPOLOGY" == success ]]; then
+                  echo 'PASS: W01 NETWORK LAB ADMISSION'
+              fi
+              if [[ "$CORE" == success && "$CANDIDATE" == success && "$LOCAL" == success && "$COLLISION" == success ]]; then
+                  echo 'PASS: N06.E ALL EDGE CASES'
+              fi
+          } | tee build/local-test/evidence/verdict.txt
+          test "$CORE/$TOPOLOGY/$CANDIDATE/$LOCAL/$COLLISION" = success/success/success/success/success
+      - name: Upload evidence including failures
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: p07-native-local-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/local-test/evidence/
+          if-no-files-found: error
+          retention-days: 30
