@@ -41,3 +41,7 @@ L03.02.03 Client配置idle20s、Server默认30s，运行期EOF仍39.974069s。�
 ### L03 最终验证（2026-12-09）
 
 L03.02.04 Server idle20s使EOF从前三次约39.98s提前至29.971830s，支持固定源码的有效idle协商及首次后续ack-eliciting发送计时机制；约10s的额外间隔不是协议固定值，未直接测得内部timer、PTO、握手参数或reset原因。两种30s失效观测几乎同时出现，不断言精确先后。L03.02.03的ChromeParrot覆盖与本轮Server单变量结果互相支持。实验变量20s不作为部署默认。至此L03收尾，不再增加专项；[最终实测](../results/P07/external-tap-quic-idle-r02-v0.1.md)、[阶段收尾底本](p07-l03-closeout.md)、[换页断点](p07-l04-resume.md)。系统管理Persistent TAP、Adapter极简、HY2原生恢复与外部服务生命周期管理职责不变；自动重启、无共享文件启动及独立部署仍未验证。
+
+## L04.01 收尾及运行身份原则（2026-12-15）
+
+[实机收尾](../results/P07/l04-network-management-v0.1.md)：Debian networkd 四文件、hy2-tap Owner、零 capability 接入、拒绝未授权/缺设备、双代FD生命周期、独立容器重启重建均PASS。冻结配方见 prototypes/external-tap/deploy/networkd/。用户确认 Adapter 同时支持 root 与 non-root，不强制UID，不主动升降权，不绑定systemd/procd。部署层负责身份及权限；Debian推荐普通用户，OpenWrt可选root（未实测）。特权root的TUNSETIFF具备create-if-missing语义，后续衍生版须检查设备存在并验证接入，仍须明确TOCTOU竞态；只有部署层剥离相关权限才有内核强制防创建保证。原冻结代码保持原样。L04.02起处理共享屏障及设备准入缺口。

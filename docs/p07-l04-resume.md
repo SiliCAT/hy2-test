@@ -1,6 +1,6 @@
 # HY2-DTQ 换页接续断点：L04 v0.1
 
-2026-12-09；**L03 已收尾，L04 尚未实施**。用户要求先归档，再换页继续。本文件是下一页的唯一接续入口，不是新实验的授权执行记录。
+2026-12-09 原始断点；2026-12-15 更新：**L04.00、L04.01 已收尾，当前进入 L04.02**。以下原始计划及历史上下文保留；以末尾更新为当前断点。用户要求先归档，再换页继续。本文件是下一页的唯一接续入口，不是新实验的授权执行记录。
 
 ## 1. 项目与基线
 
@@ -42,3 +42,7 @@ Linux管理Persistent TAP/Bridge/MTU、设备身份与本地carrier；Adapter只
 “继续 SiliCAT/hy2-test 的 HY2-DTQ 研究。读取 test/p07-external-tap 分支 docs/p07-l04-resume.md 与 docs/p07-l03-closeout.md。L03 已收尾，冻结原Adapter和原版HY2，先讨论L04.00独立实例测试床与部署架构，不重复已完成研究。”
 
 本次断点不安排后台任务、不启动实例、不实施L04。
+
+## 6. 当前接续断点（2026-12-15）
+
+L04.00 [环境准入](../results/P07/l04-environment-qualification-v0.1.md) PASS；原 ZIP 缺失但原二进制哈希匹配。L04.01 [系统网络管理](../results/P07/l04-network-management-v0.1.md) CLOSED。两独立非特权 Incus 容器已部署，管理与underlay分离（underlay MTU1350），Overlay br-test/tap0 MTU1500，Owner hy2-tap，尚无Overlay IP。四配置冻结于 prototypes/external-tap/deploy/networkd/。root/non-root双兼容，不主动管理设备；原Adapter及HY2均未修改。下一步L04.02，仅针对共享文件屏障和设备准入缺口形成独立实例候选，先审查再实测。L04.03–.05未实施。不要重复L04.01，也不要合并main。

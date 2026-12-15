@@ -28,3 +28,7 @@ L04.01.02 只验证设备创建、类型/MTU/persist/端口归属、管理UP、�
 - https://manpages.debian.org/trixie/systemd/systemd.network.5.en.html
 - https://github.com/systemd/systemd/blob/v257/src/network/netdev/tuntap.c
 - https://netplan.readthedocs.io/en/1.1/netplan-yaml/
+
+## 实机结论（2026-12-15）
+
+上述候选已在双端完成 L04.01.02–.05，.06配置冻结；见 [实测收尾](../results/P07/l04-network-management-v0.1.md)。本地 cloud-init 实际直接生成 networkd 文件，并非 Netplan 运行时产物。已验收配方无静态 Overlay IP。后续支持 root/non-root 的同一 Adapter，系统管理机制按发行版独立选用。

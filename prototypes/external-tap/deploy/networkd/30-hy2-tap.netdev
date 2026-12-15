@@ -1,0 +1,11 @@
+[NetDev]
+Name=tap0
+Kind=tap
+
+[Tap]
+PacketInfo=no
+VNetHeader=no
+MultiQueue=no
+KeepCarrier=no
+
+User=hy2-tap

@@ -1,0 +1,14 @@
+[Match]
+Name=tap0
+
+[Link]
+MTUBytes=1500
+RequiredForOnline=no
+
+[Network]
+Bridge=br-test
+DHCP=no
+IPv6AcceptRA=no
+LinkLocalAddressing=no
+ConfigureWithoutCarrier=yes
+IgnoreCarrierLoss=yes

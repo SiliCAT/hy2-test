@@ -1,0 +1,7 @@
+[NetDev]
+Name=br-test
+Kind=bridge
+MTUBytes=1500
+
+[Bridge]
+STP=no
