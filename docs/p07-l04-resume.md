@@ -114,3 +114,7 @@ L04.02 CLOSED；R01/R02/R03.I/R03.M全部CLOSED。[R03.M实测](../results/P07/r
 ## 23. 当前断点（W01 CLOSED）
 
 [W01](../results/P07/w01-network-lab-v0.1.md) GitHub Actions真实网络环境全PASS。W02首轮服务用户exec EACCES，未进入业务；edge runner临时交付修订已准备，待新run。N06.E未关闭，原候选、Python、W01及双容器不变。
+
+## 24. 当前断点（N06 CLOSED）
+
+[W02/N06.E](../results/P07/n06-edge-v0.1.md) Run49520864455 全PASS；[N06综合收尾](../results/P07/n06-native-closeout-v0.1.md) CLOSED，冻结原生42656B ELF及C业务源码。W01环境已准入，W03拟接入N06.I，N07多架构、L04.03–05及F01待实施。N04原Artifact到期2027-01-14，须另行保存；未发布Release。main及双容器不变。第23节为历史断点。
