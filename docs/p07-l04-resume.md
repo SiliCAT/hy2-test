@@ -74,3 +74,7 @@ L04.02 CLOSED；R01/R02/R03.I/R03.M全部CLOSED。[R03.M实测](../results/P07/r
 ## 13. 当前断点（N02 三要素候选）
 
 用户确认三个必填要素 role/--tap/--port；Client动态源端口、Server固定业务端口自动学习peer，固定loopback。详见 [N02候选](p07-n02-port-contract.md)。新增候选和单/双通道runner，待实机；不修改已冻结v1.0/Python参考/网络配置/main。N02.03语言与musl评审在准入后。
+
+## 14. 当前断点（N02.01/.02 CLOSED）
+
+单/双通道全部实测PASS，[归档](../results/P07/n02-port-contract-v0.1.md)，[CLI v1.1](p07-adapter-cli-v1.1.md)冻结。旧参考及新候选均保留，原部署未改变。下一步N02.03 C/Nim + musl静态路线评审，未选择语言或编写native。留意动态端口自占边界及后续L04.04启动测试。第13节为历史断点。

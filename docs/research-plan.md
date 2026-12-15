@@ -87,3 +87,5 @@ L03.02.04 R01 PASS，Server20s时原Client运行期EOF29.971830s，相对前三�
 ## 2026-12-15 编译前专项完成
 
 R01–R03已CLOSED，[接口规范v1.0](p07-adapter-interface-v1.md)冻结；下一步N01/N02编译型方案评审（C/Nim、musl静态），不修改参考实现。L04.03–05及F01仍待完成；OpenWrt/多架构及实际部署尚未验收。
+
+N02.01/.02 三要素及双通道准入实测CLOSED；[CLI v1.1](p07-adapter-cli-v1.1.md)冻结，N02.03语言评审未决定。
