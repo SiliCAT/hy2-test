@@ -19,7 +19,7 @@ done
 PY_SHA=5069b22ed3766505f4680be9bf3d9232abcb32f1d7779efe0884737544131f17
 C_SHA=69c549119dd7ea9f4e9383ca05abae4e53ddabeff8566d33a8a10b7ba5c6a97f
 printf '%s  %s\n' "$PY_SHA" "$PY_SRC" "$C_SHA" "$C_SRC" | sha256sum -c -
-RUN="dtq-n05-$(date +%s)-$"
+RUN="dtq-n05-$(date +%s)-$$"
 WORK="/tmp/$RUN"
 PORT1=19002
 HA=hysteria-official-v2.14.0
