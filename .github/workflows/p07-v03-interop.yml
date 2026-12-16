@@ -102,7 +102,9 @@ jobs:
                   "V03.03":("tap","packet"),"V03.04":("packet","packet")}
           for case, (client,server) in combos.items():
               lines=(root/(case+".log")).read_text().splitlines()
-              ev=[json.loads(s) for s in lines if s.startswith('{"case":')]
+              # Parse JSON first; object key order is not part of the log schema.
+              records=[json.loads(s) for s in lines if s.startswith("{")]
+              ev=[e for e in records if isinstance(e, dict) and "case" in e]
               assert all(e["case"]==case for e in ev)
               assert len([e for e in ev if e["event"]=="EXACT"])==10, case
               assert len([e for e in ev if e["event"]=="CONTROL_TIMEOUT"])==1, case
