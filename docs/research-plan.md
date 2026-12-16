@@ -149,3 +149,20 @@ E07.01旧候选双端实机准入 CLOSED。用户批准 [CLI v1.2](p07-adapter-c
 E07.D04 commit dfc3c7afc91f8cfe688b853966401e52114752a2 三架构编译及26项CLI通过（runs 49663356980/49663356988/49663356931）；D05 amd64/arm64 N06.I/E CI通过，新ARMv5实机未验收。D06新增[跨namespace自动化专项](workflow-network-lab.md#e07d06--cli-v12-跨-namespace-专项)，复用现有候选工作流；首轮CI待实测。D07、E07.02–06仍待，不改C、不重启实际HY2或替换实机候选。
 
 E07.D06 [双LP64验收及独立Artifact审核](../results/P07/e07-d06-address-v0.1.md) CLOSED（CI范围）。Run49669297567四job及全部独立步骤通过；两个候选ELF和两份实验ZIP独立校验，确定性帧摘要复算通过。下一断点D07共享HY2/多Adapter/独立L2部署设计；未开始。E07.02–06按新拓扑重新安排。旧N07/ARMv5实机与永久交付待办保持，不替换实际容器ELF、不修改HY2。用户要求本页收尾换页，不在本轮开展D07。
+
+## 2026-12-16 P07 AF_PACKET / veth 独立后端实验（V00–V07）
+
+用户确认在 `test/p07-af-packet` 从冻结的 `test/p07-external-tap` 提交 `77be229bbeae0c8f9c5abcf6582852e6d4c1e240` 派生，扩展外置 C Adapter 的 L2 接入方式。保留 TAP 后端、原 CLI、协议 v1.0 及共享 UDP/会话逻辑，新增 AF_PACKET/SOCK_RAW veth 后端。详见 [设计案 v0.1](p07-af-packet-design-v0.1.md)。部署配置示例采用文档保留地址，不包含私人现网地址。V00 仅建立分支、归档设计和基线，不改 C、测试脚本、构建工作流、原 Adapter 产物或实机环境。
+
+| 阶段 | 工作 | 状态 |
+|---|---|---|
+| V00 | 派生实验分支，归档设计及冻结基线 | CLOSED（文档准备范围，见[基线记录](../results/P07/v00-af-packet-baseline-v0.1.md)） |
+| V01 | 隔离 namespace/veth 原型，无 HY2、无现行 Adapter 修订 | NEXT / NOT STARTED |
+| V02 | 最小双后端 C 实现、CLI、权限收缩及日志 | NOT STARTED |
+| V03 | TAP 回归、四组合互操作及控制面 | NOT STARTED |
+| V04 | 帧完整性、MTU、offload、链路本地协议及异常 | NOT STARTED |
+| V05 | amd64/arm64 CI、ARMv5 编译和 ABI 审核 | NOT STARTED |
+| V06 | 非特权 Incus 隔离 MTU1500 网络、权限及生命周期 | NOT STARTED |
+| V07 | 单通道 HY2 实机验收、同条件 TAP/veth 部署对照 | NOT STARTED |
+
+当前断点为 V01。先验证单个双向 AF_PACKET Socket、`PACKET_MR_PROMISC`、`PACKET_IGNORE_OUTGOING` 与逐帧方向检查、AUXDATA/offload、MAC/完整帧保真、初始化 NET_RAW 后的权限收缩和资源清理。利用已有 W01/E07.D06 的隔离网络实验经验，先做真实 veth 原语的最小实验。未经实测不宣称功能可用。V07 仅比较 Adapter 自身部署选择所需的数据，不恢复独立 HY2 性能研究，不引入吞吐或资源准入阈值。E07.D06 既有 CI 结论、尚待归档或延期的 D07/多通道验收、N07 与原 TAP 后续断点均独立保留。
