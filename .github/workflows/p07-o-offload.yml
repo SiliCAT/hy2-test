@@ -1,0 +1,106 @@
+name: P07 O01 O02 O03 offload architecture comparison
+
+on:
+  push:
+    branches: [test/p07-af-packet]
+    paths:
+      - scripts/p07-o-*
+      - .github/workflows/p07-o-offload.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: ${{ matrix.phase }} ${{ matrix.profile }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - phase: O01
+            profile: default
+          - phase: O01
+            profile: host-tx
+          - phase: O01
+            profile: container-gro
+          - phase: O01
+            profile: host-tx-container-gro
+          - phase: O01
+            profile: both-all
+          - phase: O02
+            profile: declarative
+          - phase: O03
+            profile: macvtap
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OUT: build/offload
+      PROFILE: ${{ matrix.profile }}
+      PHASE: ${{ matrix.phase }}
+      CANDIDATE: 34941812ff433cd832c3bd98a14e391b97b03beb6c32c30fb017517bb48189ef
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Identify frozen V05 source and fixtures
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT/evidence"
+          printf 'commit=%s\nrun=%s\nattempt=%s\nphase=%s\nprofile=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PHASE" "$PROFILE" > "$OUT/evidence/ci.txt"
+          printf '%s  %s\n' 95ffb8b11a72adc5485084692e7b92e5669c04da2a23369e87b45962bf345c3f prototypes/external-tap/native/adapter.c | sha256sum -c -
+          sha256sum prototypes/external-tap/native/adapter.c scripts/p07-o-* scripts/p07-native-build-lp64.sh scripts/p07-v04-dataplane.py scripts/p07-v03-interop.py scripts/p07-e07-address.py .github/workflows/p07-o-offload.yml | tee "$OUT/evidence/source-SHA256SUMS"
+          for f in scripts/p07-o-*.sh; do bash -n "$f"; done
+          python3 -m py_compile scripts/p07-o-*.py
+      - name: Prepare native isolated runner
+        run: |
+          set -euo pipefail
+          {
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends gcc musl-tools linux-libc-dev binutils file iproute2 ethtool util-linux python3 kmod iputils-ping
+            if [[ "$PROFILE" = declarative ]]; then
+              sudo apt-get install -y --no-install-recommends netplan.io
+              netplan --version || true
+              udevadm --version
+            fi
+            if [[ "$PROFILE" = macvtap ]]; then sudo modprobe macvtap; fi
+            sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin hy2-tap
+            id hy2-tap
+            uname -a
+            python3 -c 'import os; assert hasattr(os,"setns")'
+            dpkg-query -W gcc musl-tools linux-libc-dev iproute2 ethtool
+          } 2>&1 | tee "$OUT/evidence/setup.log"
+      - name: Build and prove exact V05 candidate identity
+        run: |
+          set -euo pipefail
+          bash scripts/p07-native-build-lp64.sh amd64 "$OUT" 2>&1 | tee "$OUT/evidence/build.log"
+          printf '%s  %s\n' "$CANDIDATE" "$OUT/dist/hy2-adapter-linux-amd64" | sha256sum -c -
+      - name: Actual scoped host udev events and stable-name recreation
+        if: matrix.phase == 'O02'
+        id: udev
+        run: |
+          set -euo pipefail
+          sudo env GITHUB_ACTIONS=true bash scripts/p07-o-udev-lifecycle.sh 2>&1 | tee "$OUT/evidence/udev.log"
+      - name: Isolated bridge, full frame and real application comparison
+        id: runtime
+        run: |
+          set -euo pipefail
+          sudo bash scripts/p07-o-offload-run.sh "$OUT/dist/hy2-adapter-linux-amd64" "$CANDIDATE" "$PROFILE" 2>&1 | tee "$OUT/evidence/runtime.log"
+          grep -q '"event": "PASS"' "$OUT/evidence/runtime.log"
+          grep -q '"event": "PROFILE_VERDICT"' "$OUT/evidence/runtime.log"
+          grep '"event": "PROFILE_VERDICT"' "$OUT/evidence/runtime.log" | tee "$OUT/evidence/verdict.jsonl"
+      - name: Collect evidence even on failure
+        if: always()
+        run: |
+          mkdir -p "$OUT/evidence"
+          printf 'phase=%s\nprofile=%s\nudev=%s\nruntime=%s\n' "$PHASE" "$PROFILE" '${{ steps.udev.outcome }}' '${{ steps.runtime.outcome }}' | tee "$OUT/evidence/job-verdict.txt"
+          find "$OUT" -type f ! -name DIGESTS.sha256 -print0 | sort -z | xargs -0 sha256sum > "$OUT/DIGESTS.sha256"
+      - name: Upload independent evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: p07-${{ matrix.phase }}-${{ matrix.profile }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/offload/
+          if-no-files-found: error
+          retention-days: 30
