@@ -37,3 +37,11 @@ homenet0; host feature dictionaries unchanged (including defaults on).
 Negative control must show actual offload input and actual adapter drops.
 Real guest userns scope and lifecycle evidence logged where applicable.
 No real Incus AppArmor/cgroup/cloud-init boot proven in this fixture.
+
+R1 observations (49920536881): the adapter monitor must not independently
+add a promiscuity reference (the frozen fixture verifies precisely one).
+Runner root lacks the requested subuid/subgid allocation; map guest UID
+range directly from initial fixture root without mutating host account
+configuration. Netplan rejects transmit-checksum-offload on virtual-ethernets;
+use generated topology plus native .link for the local TX boundary.
+R2 corrects those test setup issues; no product changes or reduced frame gate.

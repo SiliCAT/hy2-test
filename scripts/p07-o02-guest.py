@@ -38,15 +38,17 @@ def guest_keeper(mapped):
         with lab.keeper() as pid: yield pid
         return
     outer=lab.nsid()
-    p=subprocess.Popen(["unshare","--user","--map-users=0:100000:65536",
-                        "--map-groups=0:100000:65536","--setuid","0","--setgid","0",
-                        "--net","--","sleep","180"])
+    # Parent fixture root writes the mapping directly; no subordinate-ID
+    # policy change to the runner, and no map helper needed.
+    p=subprocess.Popen(["unshare","--user","--net","--","sleep","180"])
     try:
         for _ in range(100):
             assert p.poll() is None,"mapped network keeper exited"
             if os.readlink(f"/proc/{p.pid}/ns/net")!=outer: break
             time.sleep(.04)
         else: raise AssertionError("mapped guest did not start")
+        Path(f"/proc/{p.pid}/uid_map").write_text("0 100000 65536\n")
+        Path(f"/proc/{p.pid}/gid_map").write_text("0 100000 65536\n")
         assert Path(f"/proc/{p.pid}/uid_map").read_text().split()==["0","100000","65536"]
         assert Path(f"/proc/{p.pid}/gid_map").read_text().split()==["0","100000","65536"]
         uid=guest_cmd(p.pid,"id","-u",mapped=True).strip()
@@ -121,9 +123,7 @@ def make_netplan(root):
     y=cfg/"10-guest-normalizer.yaml"
     y.write_text("network:\n  version: 2\n  renderer: networkd\n  ethernets:\n    homenet0:\n"+common+
         "  virtual-ethernets:\n    normtx0:\n      peer: l2uplink0\n"+common+
-        "      transmit-checksum-offload: false\n      tcp-segmentation-offload: false\n      tcp6-segmentation-offload: false\n      generic-segmentation-offload: false\n"+
         "    l2uplink0:\n      peer: normtx0\n"+common+
-        "      generic-receive-offload: false\n"+
         "  bridges:\n    brnorm:\n      interfaces: [homenet0, normtx0]\n"+common+"      parameters:\n        stp: false\n")
     y.chmod(0o600)
     event("NETPLAN_CONFIG",yaml=y.read_text(),output=o.run("netplan","generate","--root-dir",str(root)))
@@ -132,7 +132,11 @@ def make_netplan(root):
     event("NETPLAN_GENERATED",files=files)
     assert any("Kind=veth" in v for k,v in files.items() if k.endswith(".netdev")),files
     assert any("Kind=bridge" in v for k,v in files.items() if k.endswith(".netdev")),files
-    assert any("TransmitChecksumOffload=false" in v for k,v in files.items() if k.endswith(".link")),files
+    # Ubuntu 24.04 netplan rejects offload keys on a virtual-ethernet;
+    # native systemd .link independently declares the local boundary.
+    make_link_config(generated,"normtx0")
+    (generated/"01-p07-l2uplink0.link").write_text("[Match]\nOriginalName=l2uplink0\n[Link]\nGenericReceiveOffload=no\n")
+    event("NATIVE_LINK_FILES",files={p.name:p.read_text() for p in generated.glob("01-p07-*.link")})
     # netplan has no portable multicast snooping setting in older versions;
     # use native networkd drop-in, retaining transparent multicast flooding.
     for f in generated.glob("*brnorm.netdev"):
@@ -179,7 +183,7 @@ exec /usr/lib/systemd/systemd-networkd'''
                     'umount /sys; mount -t sysfs sysfs /sys; mount -t tmpfs tmpfs /run; mkdir -p /run/udev /run/systemd/network; chown 100000:100000 /run/udev; mount --bind "$1" /run/systemd/network; '
                     'udevadm test-builtin net_setup_link /sys/class/net/l2uplink0',"p07",str(cfg))
                 event("GUEST_LINK_APPLY",dev="l2uplink0",mapped=False,output=output)
-                assert "10-netplan-l2uplink0.link" in output
+                assert "01-p07-l2uplink0.link" in output
                 assert o.feature("l2uplink0","guest-receiver")["generic-receive-offload"]=="off"
                 assert lab.link("brnorm")["linkinfo"]["info_data"]["mcast_snooping"]==0
             event("NETWORKD_CREATED",netdevs=["brnorm","normtx0","l2uplink0"])
@@ -196,7 +200,7 @@ exec /usr/lib/systemd/systemd-networkd'''
 def monitor(pid,dev,st):
     # promisc needed on homenet0 for other-destination traffic; bridge
     # promiscuity is already set by enslaving, no feature toggles.
-    s=st.enter_context(v4.raw(pid,dev,True))
+    s=st.enter_context(v4.raw(pid,dev,dev=="homenet0"))
     s.setsockopt(v4.SOL_PACKET,23,1)
     s.setsockopt(socket.SOL_SOCKET,33,8*1024*1024)
     return s
@@ -302,6 +306,13 @@ def trial(cycle):
                     lab.ip("neigh","replace",remote,"lladdr",(mr,ml)[i],"nud","permanent","dev","end0")
         time.sleep(.2)
         o.raw_matrix(ep,(ml,mr),relay)
+        for i in (range(2) if duplex else range(1)):
+            if PROFILE=="direct-guest-all": continue
+            with lab.inside(ap[i]):
+                fdb=json.loads(o.run("bridge","-j","fdb","show","br","brnorm"))
+                assert any(x.get("mac")== (ml,mr)[i] and x.get("ifname")=="homenet0" for x in fdb),fdb
+                assert any(x.get("mac")== (mr,ml)[i] and x.get("ifname")=="normtx0" for x in fdb),fdb
+                event("GUEST_FDB",side=i,entries=fdb)
         for s in (m,pre,right_pre,right_post):
             if s is not None: o.collect(s); s.getsockopt(v4.SOL_PACKET,6,8)
         ok,large,partial=o.native_matrix(ep,relay,m)
@@ -342,7 +353,13 @@ def main():
     ids=[]
     for cycle in range(1,3 if PROFILE in ("local-declarative","local-duplex","networkd") else 2):
         try: ids.append(trial(cycle))
-        finally: o.cleanup()
+        finally:
+            # veth peer deletion is asynchronous when a keeper exits.
+            for _ in range(10):
+                try: o.cleanup(); break
+                except (subprocess.CalledProcessError,AssertionError):
+                    time.sleep(.1)
+            else: o.cleanup()
     assert len(set(ids))==len(ids),ids
     event("PASS",cleanup=True,cycles=len(ids),host_ifindexes=ids)
 
