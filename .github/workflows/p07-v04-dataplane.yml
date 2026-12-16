@@ -1,0 +1,106 @@
+name: P07 V04 AF_PACKET data-plane boundaries
+
+on:
+  push:
+    branches: [test/p07-af-packet]
+    paths:
+      - prototypes/external-tap/native/adapter.c
+      - scripts/p07-native-build-amd64.sh
+      - scripts/p07-v04-dataplane*
+      - scripts/p07-v03-interop.py
+      - scripts/p07-e07-address.py
+      - .github/workflows/p07-v04-dataplane.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  v04-amd64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Record identity and syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/v04/evidence
+          printf 'commit=%s\nrun_id=%s\nrun_attempt=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > build/v04/evidence/ci.txt
+          sha256sum prototypes/external-tap/native/adapter.c scripts/p07-native-build-amd64.sh scripts/p07-v04-dataplane* scripts/p07-v03-interop.py scripts/p07-e07-address.py .github/workflows/p07-v04-dataplane.yml > build/v04/evidence/source-SHA256SUMS
+          cat build/v04/evidence/source-SHA256SUMS
+          bash -n scripts/p07-v04-dataplane-run.sh
+          bash -n scripts/p07-native-build-amd64.sh
+          python3 -c 'from pathlib import Path; [compile(p.read_bytes(),str(p),"exec") for p in map(Path,("scripts/p07-v04-dataplane.py","scripts/p07-v03-interop.py","scripts/p07-e07-address.py"))]'
+      - name: Prepare compiler and isolated lab tools
+        id: setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends gcc musl-tools linux-libc-dev binutils file iproute2 ethtool util-linux python3 iputils-ping
+            sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin hy2-tap
+            id hy2-tap
+            uname -a
+            dpkg-query -W iproute2 ethtool util-linux python3 iputils-ping
+            python3 -c 'import os; assert hasattr(os,"setns")'
+          } 2>&1 | tee build/v04/evidence/setup.log
+      - name: Build one static candidate
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/p07-native-build-amd64.sh "$PWD/build/v04" 2>&1 | tee build/v04/evidence/build.log
+          (cd build/v04/dist && sha256sum -c SHA256SUMS)
+      - name: Run independent data-plane cases
+        id: tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin=build/v04/dist/hy2-adapter-linux-amd64
+          sha=$(awk '{print $1}' build/v04/dist/SHA256SUMS)
+          fail=0
+          for case in V04.01 V04.02 V04.03 V04.04; do
+            rc=0
+            sudo bash scripts/p07-v04-dataplane-run.sh "$bin" "$sha" "$case" 2>&1 | tee "build/v04/evidence/$case.log" || rc=$?
+            printf '%s rc=%s\n' "$case" "$rc" | tee -a build/v04/evidence/matrix-verdict.txt
+            if (( rc != 0 )); then fail=1; fi
+          done
+          test "$fail" = 0
+          python3 - <<'PY'
+          import json, pathlib
+          root=pathlib.Path("build/v04/evidence")
+          for case,verdict,n in (("V04.01","BOUNDARY_VERDICT",1),("V04.02","BOUNDARY_VERDICT",1),("V04.03","OFFLOAD_VERDICT",1),("V04.04","PAIR_VERDICT",2)):
+              lines=(root/(case+".log")).read_text().splitlines()
+              ev=[]
+              for line in lines:
+                  if line.startswith("{"):
+                      obj=json.loads(line)
+                      if obj.get("case")==case:
+                          ev.append(obj)
+              assert sum(e["event"]==verdict for e in ev)==1,case
+              assert sum(e["event"]=="SUMMARY_VERIFIED" for e in ev)==n,case
+              assert [e for e in ev if e["event"]=="PASS"]==[dict(event="PASS",case=case,cleanup=True)],case
+              assert "PARENT_NAMESPACE_UNCHANGED rc=0" in lines and "STAGED_EXECUTABLE_CLEANUP PASS" in lines,case
+          print("PASS: four independent data-plane cases with exact summary and cleanup")
+          PY
+      - name: Final verdict
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          mkdir -p build/v04/evidence
+          printf 'setup=%s\nbuild=%s\ntests=%s\n' '${{ steps.setup.outcome }}' '${{ steps.build.outcome }}' '${{ steps.tests.outcome }}' | tee build/v04/evidence/verdict.txt
+          test '${{ steps.setup.outcome }}/${{ steps.build.outcome }}/${{ steps.tests.outcome }}' = success/success/success
+          echo V04_INITIAL_MATRIX=PASS | tee -a build/v04/evidence/verdict.txt
+      - name: Upload candidate and evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: p07-v04-dataplane-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/v04/
+          if-no-files-found: error
+          retention-days: 30
