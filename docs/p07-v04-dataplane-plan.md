@@ -60,3 +60,28 @@ matrix is not a declaration that all of V04 is closed.
 `.github/workflows/p07-v04-dataplane.yml`, push of relevant files on
 `test/p07-af-packet` and manual dispatch. Artifact retention 30 days.
 No production network access and no external tunnel.
+
+## R01 observations / R02 fixture correction
+
+R01 Actions run 49824700396 (commit 2b3a4a66):
+build success; candidate SHA256
+34941812ff433cd832c3bd98a14e391b97b03beb6c32c30fb017517bb48189ef.
+V04.03 and V04.04 both runner rc=0. Two real checksum-pending packets
+were rejected; UDP (1514B) and TCP SYN (74B) with offloads disabled had
+verified valid checksums and exact forwarding. Real dual-stack pair matched
+38 Ethernet frames (client 20/11688B; server 18/11536B); all expected
+full-size UDP/ICMP, TCP application and packet checksum checks passed,
+zero abnormal drops. Both parent namespaces and staged files cleaned.
+
+V04.01/02 observed 22/20 positive frame transfers, seven invalid UDP
+datagrams, stripped VLAN metadata for both TPIDs and exact rejection
+observations and counters (4 VLAN drops each; L2 1515B oversize once
+at MTU1500; L2 1365B and UDP 1365B oversize twice at MTU1350).
+They stopped only when a larger raw injection returned ENOBUFS to the
+test sender (expected-list previously covered EMSGSIZE/EINVAL only).
+The final positive sentinel and exact finish assertion did not run,
+so these two cases are still unaccepted. R02 accepts ENOBUFS only
+on explicitly malformed/over-MTU test injections with independent
+non-delivery checks; candidate counters remain strict. Additional
+1516/1518B and MTU+18 probes target genuine truncation where the
+veth allows the frame. Do not count a failed send as an Adapter drop.

@@ -210,12 +210,14 @@ def boundary(pid, mtu):
             assert not observe(end,seconds=.15)
             drops["l2_oversize_drop"]+=1
             event("REJECT",origin="UDP",kind="mtu",bytes=len(b))
-        for n in dict.fromkeys((mtu+15,1515,1600)):
+        for n in dict.fromkeys((mtu+15,mtu+18,1515,1516,1518,1600)):
             b=frame(n,34+n)
             try:
                 assert end.send(b)==len(b)
             except OSError as exc:
-                assert exc.errno in (errno.EMSGSIZE,errno.EINVAL), exc
+                assert exc.errno in (errno.EMSGSIZE,errno.EINVAL,errno.ENOBUFS), exc
+                assert not observe(mon,lambda x:x==b,.25), ("send failed but reached L2",n)
+                assert lab.receive(peer,lambda b,a:True,.15) is None
                 event("KERNEL_REJECT",origin="L2",bytes=n,errno=exc.errno)
                 continue
             r=observe(mon,lambda x:x==b,.25)
@@ -233,7 +235,9 @@ def boundary(pid, mtu):
         try:
             end.send(b)
         except OSError as exc:
-            assert exc.errno in (errno.EINVAL,errno.EMSGSIZE), exc
+            assert exc.errno in (errno.EINVAL,errno.EMSGSIZE,errno.ENOBUFS), exc
+            assert not observe(mon,seconds=.25)
+            assert lab.receive(peer,lambda b,a:True,.15) is None
             event("KERNEL_REJECT",origin="L2",bytes=13,errno=exc.errno)
         else:
             r=observe(mon,seconds=.25)
