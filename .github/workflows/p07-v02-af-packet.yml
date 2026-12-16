@@ -1,0 +1,89 @@
+name: P07 V02 AF_PACKET candidate admission
+
+on:
+  push:
+    branches: [test/p07-af-packet]
+    paths:
+      - prototypes/external-tap/native/adapter.c
+      - scripts/p07-v02-af-packet.py
+      - scripts/p07-v02-af-packet-run.sh
+      - .github/workflows/p07-v02-af-packet.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  v02-amd64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Record identity and syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/v02/evidence
+          printf 'commit=%s\nrun_id=%s\nrun_attempt=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > build/v02/evidence/ci.txt
+          sha256sum prototypes/external-tap/native/adapter.c scripts/p07-v02-af-packet.py scripts/p07-v02-af-packet-run.sh scripts/p07-native-build-amd64.sh .github/workflows/p07-v02-af-packet.yml > build/v02/evidence/source-SHA256SUMS
+          cat build/v02/evidence/source-SHA256SUMS
+          bash -n scripts/p07-v02-af-packet-run.sh scripts/p07-native-build-amd64.sh
+          python3 -c 'from pathlib import Path; p=Path("scripts/p07-v02-af-packet.py"); compile(p.read_bytes(),str(p),"exec")'
+      - name: Prepare compiler and network lab tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends gcc musl-tools linux-libc-dev binutils file iproute2 ethtool util-linux python3
+            sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin hy2-v02
+            uname -a
+            dpkg-query -W iproute2 ethtool util-linux python3
+            id hy2-v02
+          } 2>&1 | tee build/v02/evidence/setup.log
+      - name: Compile static candidate and run legacy CLI checks
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/p07-native-build-amd64.sh "$PWD/build/v02" 2>&1 | tee build/v02/evidence/build.log
+      - name: V02.01 extended CLI admission
+        id: cli
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -u scripts/p07-v02-af-packet.py build/v02/dist/hy2-adapter-linux-amd64 cli | tee build/v02/evidence/v02-cli.log
+      - name: V02.02-04 isolated candidate admission
+        id: lab
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo bash scripts/p07-v02-af-packet-run.sh build/v02/dist/hy2-adapter-linux-amd64 2>&1 | tee build/v02/evidence/v02-lab.log
+          python3 - <<'PY'
+          import json, pathlib
+          root=pathlib.Path("build/v02/evidence")
+          lines="\n".join((root/p).read_text() for p in ("v02-cli.log","v02-lab.log"))
+          ev=[json.loads(s) for s in lines.splitlines() if s.startswith("{")]
+          assert {e["case"] for e in ev if e["event"]=="PASS"}=={"V02.01","V02.02","V02.03","V02.04"}
+          assert len([e for e in ev if e["event"]=="EXACT"])==4
+          assert any(e["event"]=="V02_VERDICT" and e["verdict"]=="PASS" for e in ev)
+          assert "PARENT_NAMESPACE_UNCHANGED rc=0" in lines
+          PY
+      - name: Record verdict
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          mkdir -p build/v02/evidence
+          printf 'build=%s\ncli=%s\nlab=%s\n' '${{ steps.build.outcome }}' '${{ steps.cli.outcome }}' '${{ steps.lab.outcome }}' > build/v02/evidence/verdict.txt
+          cat build/v02/evidence/verdict.txt
+      - name: Upload candidate and evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: p07-v02-af-packet-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/v02/
+          if-no-files-found: error
+          retention-days: 30
