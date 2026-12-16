@@ -80,6 +80,11 @@ int main(void) {
 C
 musl-gcc "${flags[@]}" "$tmp/abi.c" -o "$tmp/abi"
 "$tmp/abi" | tee "$OUT/evidence/abi.txt"
+# Optional V05 ABI audit; original N07 build behavior stays unchanged.
+if [[ ${P07_V05_ABI:-0} == 1 ]]; then
+    musl-gcc "${flags[@]}" "$ROOT/scripts/p07-v05-af-packet-abi.c" -o "$tmp/v05-abi"
+    "$tmp/v05-abi" | tee "$OUT/evidence/v05-af-packet-abi.txt"
+fi
 expect() {
     local want=$1 rc=0; shift
     "$BIN" "$@" || rc=$?

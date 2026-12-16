@@ -1,0 +1,145 @@
+name: P07 V05 native and ARMv5 architecture qualification
+
+on:
+  push:
+    branches: [test/p07-af-packet]
+    paths:
+      - prototypes/external-tap/native/adapter.c
+      - scripts/p07-v05-*
+      - scripts/p07-native-build-lp64.sh
+      - scripts/p07-native-build-armv5.sh
+      - scripts/p07-v02-af-packet*
+      - scripts/p07-v03-interop*
+      - scripts/p07-v04-dataplane*
+      - scripts/p07-e07-address.py
+      - .github/workflows/p07-v05-multiarch.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    name: V05 ${{ matrix.arch }} ${{ matrix.mode }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            mode: native
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            mode: native
+          - arch: armv5
+            runner: ubuntu-24.04
+            mode: cross-qemu-cli-abi
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      ARCH: ${{ matrix.arch }}
+      MODE: ${{ matrix.mode }}
+      OUT: build/v05
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Record candidate and fixture identities
+        id: identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT/evidence"
+          printf 'commit=%s\nrun_id=%s\nrun_attempt=%s\narch=%s\nmode=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$ARCH" "$MODE" > "$OUT/evidence/ci.txt"
+          case "$ARCH" in
+            amd64|armv5) test "$(uname -m)" = x86_64;;
+            arm64) test "$(uname -m)" = aarch64;;
+            *) exit 2;;
+          esac
+          sha256sum prototypes/external-tap/native/adapter.c scripts/p07-native-build-{lp64,armv5}.sh scripts/p07-v05-* scripts/p07-v02-af-packet* scripts/p07-v03-interop* scripts/p07-v04-dataplane* scripts/p07-e07-address.py .github/workflows/p07-v05-multiarch.yml | tee "$OUT/evidence/source-SHA256SUMS"
+          printf '%s  %s\n' 95ffb8b11a72adc5485084692e7b92e5669c04da2a23369e87b45962bf345c3f prototypes/external-tap/native/adapter.c | sha256sum -c -
+          for f in scripts/p07-native-build-{lp64,armv5}.sh scripts/p07-v05-native-runtime.sh scripts/p07-{v02-af-packet,v03-interop,v04-dataplane}-run.sh; do bash -n "$f"; done
+          python3 -c 'from pathlib import Path; [compile(p.read_bytes(),str(p),"exec") for p in map(Path,("scripts/p07-v05-identity.py","scripts/p07-v02-af-packet.py","scripts/p07-v03-interop.py","scripts/p07-v04-dataplane.py","scripts/p07-e07-address.py"))]'
+      - name: Prepare architecture-specific tools
+        id: setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            sudo apt-get update
+            if [[ "$MODE" = native ]]; then
+              sudo apt-get install -y --no-install-recommends gcc musl-tools linux-libc-dev binutils file iproute2 ethtool util-linux python3 kmod nftables iputils-ping
+              if [[ ! -c /dev/net/tun ]]; then sudo modprobe tun; fi
+              test -c /dev/net/tun
+              for user in hy2-tap hy2-v02; do sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin "$user"; id "$user"; done
+              python3 -c 'import os; assert hasattr(os,"setns")'
+              dpkg-query -W gcc musl-tools linux-libc-dev iproute2 ethtool python3 nftables iputils-ping
+            else
+              sudo apt-get install -y --no-install-recommends curl zstd qemu-user binutils file python3
+              dpkg-query -W curl zstd qemu-user binutils file python3
+            fi
+            uname -a
+          } 2>&1 | tee "$OUT/evidence/setup.log"
+      - name: Reuse inherited build recipe and extended ABI probe
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$MODE" = native ]]; then
+            P07_V05_ABI=1 bash scripts/p07-native-build-lp64.sh "$ARCH" "$OUT" 2>&1 | tee "$OUT/evidence/build.log"
+          else
+            P07_V05_ABI=1 bash scripts/p07-native-build-armv5.sh "$OUT" 2>&1 | tee "$OUT/evidence/build.log"
+          fi
+          (cd "$OUT/dist" && sha256sum -c SHA256SUMS)
+          python3 -u scripts/p07-v05-identity.py "$ARCH" "$OUT" | tee "$OUT/evidence/identity.log"
+      - name: Extended candidate CLI (both backends)
+        id: cli
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin=$(realpath "$OUT/dist/hy2-adapter-linux-$ARCH")
+          if [[ "$MODE" = native ]]; then
+            entry=$bin
+          else
+            # Reuse unchanged V02.01 test vector via explicit QEMU CPU.
+            entry=$(realpath -m "$OUT/qemu-arm926-cli")
+            printf '#!/bin/bash\nexec qemu-arm -cpu arm926 %q "$@"\n' "$bin" > "$entry"
+            chmod 0755 "$entry"
+            cat "$entry" | tee "$OUT/evidence/qemu-cli-entry.txt"
+          fi
+          python3 -u scripts/p07-v02-af-packet.py "$entry" cli | tee "$OUT/evidence/v02-cli.log"
+          grep -q '"V02.01"' "$OUT/evidence/v02-cli.log"
+          (cd "$OUT/dist" && sha256sum -c SHA256SUMS)
+      - name: Native V02 admission, V03 interoperability, V04 core data plane
+        id: runtime
+        if: ${{ matrix.mode == 'native' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/p07-v05-native-runtime.sh "$OUT/dist/hy2-adapter-linux-$ARCH" "$OUT/evidence/runtime" 2>&1 | tee "$OUT/evidence/runtime.log"
+      - name: Record final architecture verdict
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT/evidence"
+          printf 'arch=%s\nmode=%s\nidentity=%s\nsetup=%s\nbuild=%s\ncli=%s\nruntime=%s\n' "$ARCH" "$MODE" '${{ steps.identity.outcome }}' '${{ steps.setup.outcome }}' '${{ steps.build.outcome }}' '${{ steps.cli.outcome }}' '${{ steps.runtime.outcome }}' | tee "$OUT/evidence/verdict.txt"
+          test '${{ steps.identity.outcome }}/${{ steps.setup.outcome }}/${{ steps.build.outcome }}/${{ steps.cli.outcome }}' = success/success/success/success
+          if [[ "$MODE" = native ]]; then
+            test '${{ steps.runtime.outcome }}' = success
+            echo V05_NATIVE_VERDICT=PASS | tee -a "$OUT/evidence/verdict.txt"
+          else
+            test '${{ steps.runtime.outcome }}' = skipped
+            echo V05_ARMV5_CROSS_ABI_CLI_VERDICT=PASS | tee -a "$OUT/evidence/verdict.txt"
+            echo 'ARMv5 real kernel/data plane: NOT TESTED' | tee -a "$OUT/evidence/verdict.txt"
+          fi
+      - name: Upload per-architecture evidence and candidate
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: p07-v05-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/v05/
+          if-no-files-found: error
+          retention-days: 30

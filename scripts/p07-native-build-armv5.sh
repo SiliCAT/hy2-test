@@ -144,6 +144,11 @@ int main(void) {
 C
 "$CC" "${flags[@]}" "$tmp/abi.c" -o "$tmp/abi"
 timeout 10s qemu-arm -cpu arm926 "$tmp/abi" | tee "$OUT/evidence/abi.txt"
+# Optional V05 ABI audit; use the exact pinned target toolchain and ARM926.
+if [[ ${P07_V05_ABI:-0} == 1 ]]; then
+    "$CC" "${flags[@]}" "$ROOT/scripts/p07-v05-af-packet-abi.c" -o "$tmp/v05-abi"
+    timeout 10s qemu-arm -cpu arm926 "$tmp/v05-abi" | tee "$OUT/evidence/v05-af-packet-abi.txt"
+fi
 expect() {
     local want=$1 rc=0; shift
     timeout 10s qemu-arm -cpu arm926 "$BIN" "$@" || rc=$?
