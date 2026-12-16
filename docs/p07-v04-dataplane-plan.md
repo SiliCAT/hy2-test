@@ -1,6 +1,7 @@
 # P07 V04 — AF_PACKET data-plane boundary and abnormal-path qualification
 
-Status: initial matrix implemented / awaiting Actions evidence. V03 closed
+Status: initial matrix accepted (V04.01–04); remaining V04 cases open. See
+`results/P07/v04-af-packet-dataplane-initial-v0.1.md`. V03 closed
 at 7a3a6284fb09f22f934ca166a7cb88de03f8a320; see
 `results/P07/v03-af-packet-interop-v0.1.md`.
 Use the frozen V02/V03 native candidate; no change to Adapter C, UDP control,
