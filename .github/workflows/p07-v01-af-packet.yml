@@ -1,0 +1,76 @@
+name: P07 V01 AF_PACKET primitive lab
+
+on:
+  push:
+    branches: [test/p07-af-packet]
+    paths:
+      - .github/workflows/p07-v01-af-packet.yml
+      - scripts/p07-v01-af-packet.py
+      - scripts/p07-v01-af-packet-run.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  v01-amd64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Record identity and check syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/v01/evidence
+          printf 'commit=%s\nrun_id=%s\nrun_attempt=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > build/v01/evidence/ci.txt
+          sha256sum scripts/p07-v01-af-packet.py scripts/p07-v01-af-packet-run.sh prototypes/external-tap/native/adapter.c > build/v01/evidence/SHA256SUMS
+          cat build/v01/evidence/SHA256SUMS
+          test "$(sha256sum prototypes/external-tap/native/adapter.c | cut -d' ' -f1)" = dacf4f8a33e9fec89aa76079fe78a178984d8ef45dfba64881e29900bb6428e0
+          bash -n scripts/p07-v01-af-packet-run.sh
+          python3 -c 'from pathlib import Path; p=Path("scripts/p07-v01-af-packet.py"); compile(p.read_bytes(),str(p),"exec")'
+      - name: Prepare isolated lab tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends iproute2 ethtool util-linux python3
+            sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin hy2-v01
+            uname -a
+            dpkg-query -W iproute2 ethtool util-linux python3
+            id hy2-v01
+          } 2>&1 | tee build/v01/evidence/setup.log
+      - name: Run V01.01-V01.04
+        id: lab
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo bash scripts/p07-v01-af-packet-run.sh 2>&1 | tee build/v01/evidence/v01.log
+          python3 - <<'PY'
+          import json, pathlib
+          p=pathlib.Path("build/v01/evidence/v01.log")
+          events=[json.loads(x) for x in p.read_text().splitlines() if x.startswith("{")]
+          cases={e["case"] for e in events if e["event"]=="PASS"}
+          assert cases=={"V01.01","V01.02","V01.03","V01.04"}, cases
+          assert any(e["event"]=="V01_VERDICT" and e["verdict"]=="PASS" for e in events)
+          assert "PARENT_NAMESPACE_UNCHANGED rc=0" in p.read_text()
+          PY
+      - name: Record verdict
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          mkdir -p build/v01/evidence
+          printf 'lab=%s\n' '${{ steps.lab.outcome }}' > build/v01/evidence/verdict.txt
+          cat build/v01/evidence/verdict.txt
+      - name: Upload evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: p07-v01-af-packet-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/v01/evidence/
+          if-no-files-found: error
+          retention-days: 30
