@@ -1,6 +1,8 @@
 # P07 V05 — multi-architecture build and AF_PACKET ABI qualification
 
-Status: implemented / awaiting Actions evidence. V04 observed matrix closed
+Status: V05 defined matrix ACCEPTED / PASS; see
+results/P07/v05-multiarch-qualification-v0.1.md. ARMv5 real target
+functional acceptance is still open. V04 observed matrix closed
 at the preceding archive commit 94bd463; see results/P07/v04-closeout-v0.1.md.
 Frozen candidate source SHA256:
 95ffb8b11a72adc5485084692e7b92e5669c04da2a23369e87b45962bf345c3f.
@@ -49,7 +51,7 @@ qualification remains an explicit next target-machine activity.
 
 ### R01 / R02
 
-R01 run 49868640928: both native builds reached the new ABI probe but
+R01 run 49868640928: all three builds reached the new ABI probe but
 GCC rejected direct boolean use of the musl CMSG_NXTHDR macro with
 -Werror=address. R02 materializes the returned pointer before comparing
 with NULL; same ABI assertion, compiler warnings stay fatal. No source,
