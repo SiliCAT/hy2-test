@@ -157,6 +157,8 @@ def networkd_topology(pid):
 umount /sys; mount -t sysfs sysfs /sys
 mount -t tmpfs tmpfs /run
 mkdir -p /run/systemd/network /run/systemd/netif /run/udev /run/dbus
+printf "lxc\\n" > /run/systemd/container
+systemd-detect-virt --container | grep -x lxc
 mount --bind "$1" /run/systemd/network
 mkdir -p /run/systemd/netif/links /run/systemd/netif/leases
 chown -R systemd-network:systemd-network /run/systemd/netif
@@ -169,7 +171,7 @@ for i in {1..50}; do
     sleep .1
 done
 test -S /run/dbus/system_bus_socket
-export SYSTEMD_LOG_TARGET=console SYSTEMD_LOG_LEVEL=debug SYSTEMD_LOG_COLOR=0 container=p07
+export SYSTEMD_LOG_TARGET=console SYSTEMD_LOG_LEVEL=debug SYSTEMD_LOG_COLOR=0 container=lxc
 echo NETWORKD_START
 /usr/lib/systemd/systemd-networkd & 
 nd=$!

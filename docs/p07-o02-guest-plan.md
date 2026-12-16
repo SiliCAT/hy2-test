@@ -53,3 +53,11 @@ two recreations, both outer host defaults unchanged. Networkd job generated
 the correct Netplan topology, but timed out before topology state; its log
 was empty. R3 replaces the forked D-Bus startup with explicit socket wait
 and console logging; all previous strict tests remain.
+
+R3 run 49921343854: all five prior data-plane profiles reproduced. Isolated
+networkd actually created both netdevs; logs showed waiting for udev
+initialization because the standalone fixture was not identified as a
+container. R4 writes standard container runtime marker only in private
+tmpfs /run and verifies detection, reproducing the networkd container
+path without a host udev daemon. This is emulation of the guest runtime
+environment, not an actual Incus instance.
