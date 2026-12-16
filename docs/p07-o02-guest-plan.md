@@ -61,3 +61,11 @@ container. R4 writes standard container runtime marker only in private
 tmpfs /run and verifies detection, reproducing the networkd container
 path without a host udev daemon. This is emulation of the guest runtime
 environment, not an actual Incus instance.
+
+R5 adds explicit AccECN data plane to the bilateral mapped-root profile.
+Endpoint TCP ECN option sysctls set AccECN for IPv4/IPv6; require actual
+SYN AE/CWR/ECE request, AccECN option kind 172 or 174 in established TCP
+in both directions, 32KiB each direction payload equality, wire checksum,
+frame length and relay/destination exactness. Require actual oversized
+and partial pre-boundary stimulus and none after each guest normalizer.
+No DUT host offload changed, no synthetic flag injection.

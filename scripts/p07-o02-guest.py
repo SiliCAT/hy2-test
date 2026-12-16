@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """O02 guest-local normalizer: no DUT outer peer feature writes."""
 import contextlib
+import collections
+import struct
 import hashlib
 import importlib.util
 import json
@@ -233,6 +235,78 @@ def observation(s,where):
     event("BOUNDARY_OBSERVATION",where=where,frames=len(rows),oversized=large,partial=partial,packet_drops=d)
     return large,partial
 
+def acc_options(tcp):
+    offset=(tcp[12]>>4)*4
+    opts=tcp[20:offset]
+    result=[]
+    i=0
+    while i<len(opts):
+        k=opts[i]
+        if k==0: break
+        if k==1: i+=1; continue
+        assert i+1<len(opts) and 2<=opts[i+1]<=len(opts)-i,opts.hex()
+        result.append(k); i+=opts[i+1]
+    return result
+
+def acc_ecn_matrix(eps,relay,monitors):
+    # Force actual AccECN negotiation on both isolated endpoint stacks.
+    # Do not toggle the DUT host/guest feature bits beyond .link.
+    for pid in eps:
+        with lab.inside(pid):
+            for name,value in (("tcp_ecn","3"),("tcp_ecn_option","3")):
+                p=Path("/proc/sys/net/ipv4")/name
+                p.write_text(value+"\n"); assert p.read_text().strip()==value
+    for s in monitors:
+        o.collect(s); s.getsockopt(v4.SOL_PACKET,6,8)
+    for family,addrs in ((socket.AF_INET,o.V4),(socket.AF_INET6,o.V6)):
+        with contextlib.ExitStack() as st:
+            caps=[st.enter_context(v4.raw(p,"end0",True)) for p in eps]
+            offset=len(relay.records)
+            cli=st.enter_context(v4.native_socket(eps[0],family,socket.SOCK_STREAM,addrs[0]))
+            lis=st.enter_context(v4.native_socket(eps[1],family,socket.SOCK_STREAM,addrs[1]))
+            lis.listen(1); cli.connect(lis.getsockname())
+            server=st.enter_context(lis.accept()[0]); server.settimeout(3)
+            ports={cli.getsockname()[1],lis.getsockname()[1]}
+            for i,(src,dst) in enumerate(((cli,server),(server,cli))):
+                payload=hashlib.shake_256(repr((family,i,"AccECN")).encode()).digest(32768)
+                src.setsockopt(socket.IPPROTO_TCP,socket.TCP_CORK,1)
+                src.sendall(payload); src.setsockopt(socket.IPPROTO_TCP,socket.TCP_CORK,0)
+                assert v4.recvn(dst,len(payload))==payload
+                event("ACCECN_PAYLOAD",family=family,direction=("L-R","R-L")[i],bytes=len(payload),sha256=o.digest(payload))
+            cli.shutdown(socket.SHUT_WR); assert server.recv(1)==b""
+            server.shutdown(socket.SHUT_WR); assert cli.recv(1)==b""
+            time.sleep(.2)
+            def matching(b):
+                if b[12:14] not in (b"\x08\x00",b"\x86\xdd"): return False
+                if b[12:14]==b"\x08\x00":
+                    if family!=socket.AF_INET or b[23]!=6: return False
+                    p=14+(b[14]&15)*4
+                else:
+                    if family!=socket.AF_INET6 or b[20]!=6: return False
+                    p=54
+                return len(b)>=p+20 and set(struct.unpack_from("!HH",b,p))==ports
+            syn=False; verified=[]
+            for i,direction in enumerate(("L-R","R-L")):
+                tx=[b for d,b in relay.data(offset) if d==direction and matching(b)]
+                rx=[b for b,_,_ in v4.observe(caps[1-i],matching,.3)]
+                assert tx and collections.Counter(tx)==collections.Counter(rx),(direction,len(tx),len(rx))
+                options=0; data_frames=0
+                for b in tx:
+                    version,proto,tcp,valid=v4.parse_ip(b)
+                    assert proto==6 and valid and len(b)<=1514
+                    if i==0 and tcp[13]&0x12==0x02:
+                        syn=syn or bool(tcp[12]&1 and tcp[13]&0xc0==0xc0)
+                    if not tcp[13]&2 and set(acc_options(tcp))&{172,174}: options+=1
+                    if len(tcp)>(tcp[12]>>4)*4: data_frames+=1
+                assert options>0 and data_frames>0,(direction,options,data_frames)
+                verified.append({"direction":direction,"frames":len(tx),"accecn_options":options,"data_frames":data_frames})
+            assert syn,"No actual SYN AccECN request (AE/CWR/ECE)"
+            event("ACCECN_VERDICT",family=family,syn_ace_111=syn,wire=verified,exact=True)
+    for s,where in zip(monitors,("left-pre","left-post","right-pre","right-post")):
+        l,p=observation(s,"accecn-"+where)
+        if where.endswith("pre"): assert l>0 and p>0,(where,l,p)
+        else: assert l==0 and p==0,(where,l,p)
+
 def snapshot(dev):
     # Full feature dictionary; no host peer rule, no host name dependency.
     return o.feature(dev,"outer-host-read-only")
@@ -343,6 +417,7 @@ def trial(cycle):
             rp=observation(right_pre,"right-homenet0-before")
             ra=observation(right_post,"right-l2uplink0-after")
             assert min(rp)>0 and ra==(0,0),(rp,ra)
+            acc_ecn_matrix(ep,relay,[pre,m,right_pre,right_post])
         o.fragment_matrix(ep,(ml,mr),relay)
         sa=a.stop(); sb=b.stop()
         event("SUMMARIES",left=sa,right=sb)
