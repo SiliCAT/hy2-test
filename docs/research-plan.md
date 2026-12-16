@@ -157,12 +157,18 @@ E07.D06 [双LP64验收及独立Artifact审核](../results/P07/e07-d06-address-v0
 | 阶段 | 工作 | 状态 |
 |---|---|---|
 | V00 | 派生实验分支，归档设计及冻结基线 | CLOSED（文档准备范围，见[基线记录](../results/P07/v00-af-packet-baseline-v0.1.md)） |
-| V01 | 隔离 namespace/veth 原型，无 HY2、无现行 Adapter 修订 | NEXT / NOT STARTED |
-| V02 | 最小双后端 C 实现、CLI、权限收缩及日志 | NOT STARTED |
+| V01 | 隔离 namespace/veth 原型，无 HY2、无现行 Adapter 修订 | CLOSED（amd64 Actions 原语验收，见[实测](../results/P07/v01-af-packet-primitive-v0.1.md)） |
+| V02 | 最小双后端 C 实现、CLI、权限收缩及日志 | NEXT / NOT STARTED |
 | V03 | TAP 回归、四组合互操作及控制面 | NOT STARTED |
 | V04 | 帧完整性、MTU、offload、链路本地协议及异常 | NOT STARTED |
 | V05 | amd64/arm64 CI、ARMv5 编译和 ABI 审核 | NOT STARTED |
 | V06 | 非特权 Incus 隔离 MTU1500 网络、权限及生命周期 | NOT STARTED |
 | V07 | 单通道 HY2 实机验收、同条件 TAP/veth 部署对照 | NOT STARTED |
 
-当前断点为 V01。先验证单个双向 AF_PACKET Socket、`PACKET_MR_PROMISC`、`PACKET_IGNORE_OUTGOING` 与逐帧方向检查、AUXDATA/offload、MAC/完整帧保真、初始化 NET_RAW 后的权限收缩和资源清理。利用已有 W01/E07.D06 的隔离网络实验经验，先做真实 veth 原语的最小实验。未经实测不宣称功能可用。V07 仅比较 Adapter 自身部署选择所需的数据，不恢复独立 HY2 性能研究，不引入吞吐或资源准入阈值。E07.D06 既有 CI 结论、尚待归档或延期的 D07/多通道验收、N07 与原 TAP 后续断点均独立保留。
+V00 收尾时的 V01 准入要求：先验证单个双向 AF_PACKET Socket、`PACKET_MR_PROMISC`、`PACKET_IGNORE_OUTGOING` 与逐帧方向检查、AUXDATA/offload、MAC/完整帧保真、初始化 NET_RAW 后的权限收缩和资源清理。利用已有 W01/E07.D06 的隔离网络实验经验，先做真实 veth 原语的最小实验。未经实测不宣称功能可用。V07 仅比较 Adapter 自身部署选择所需的数据，不恢复独立 HY2 性能研究，不引入吞吐或资源准入阈值。E07.D06 既有 CI 结论、尚待归档或延期的 D07/多通道验收、N07 与原 TAP 后续断点均独立保留。
+
+### V01 收尾（2026-12-16）
+
+V01.01–04 在独立 amd64 GitHub Actions 网络 namespace 中全部 PASS（[R2](https://github.com/SiliCAT/hy2-test/actions/runs/49811125349)，[实测归档](../results/P07/v01-af-packet-primitive-v0.1.md)）；R1 的 FDB JSON 字段假设导致验收脚本 FAIL，保留历史记录，仅修订读表和断言后复跑。单个双向 AF_PACKET Socket、混杂模式、收发方向过滤及回退、MAC 学习、64/1514B 完整帧、UDP 原语回送、截断/统计检查、NET_RAW 初始化后收缩和正常/SIGTERM 清理通过。明确观察到默认 veth Offload 下 TCP SYN 和满尺寸 UDP 帧的 `TP_STATUS_CSUMNOTREADY` 及未完成传输层校验和；仅调整专用 veth 两端的实验组合后复测正确。V01 CLOSED（amd64 原语范围），不据此推定全部 offload 组合、实际 Incus 权限、性能或 HY2 端到端通过。原 C Adapter、协议、既有 TAP 分支及 main 保持冻结。
+
+**下一断点 V02 / NOT STARTED**：在实验分支内实现最小双后端 C Adapter，TAP 默认行为兼容，显式新增 packet 后端，复用 UDP/控制面；将 V01 的方向、完整性和权限约束纳入实现及日志。V03–V07 按既定计划独立验收；本次不启动 V02、不部署实机、不变更 HY2 或旧通道。
