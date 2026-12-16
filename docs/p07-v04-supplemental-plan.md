@@ -1,6 +1,8 @@
 # P07 V04.05–07 supplemental data-plane acceptance
 
-Status: implemented, awaiting real Actions evidence. V04.01–04 already
+Status: observed matrix ACCEPTED, see
+results/P07/v04-af-packet-supplemental-v0.1.md. Dedicated GSO-only and
+unsupported-kernel fallback coverage distinguished from observed safety. V04.01–04 already
 accepted at 764198ad; archive d5165cf. Frozen candidate source SHA256
 95ffb8b11a72adc5485084692e7b92e5669c04da2a23369e87b45962bf345c3f;
 amd64 binary SHA256
