@@ -158,8 +158,8 @@ E07.D06 [双LP64验收及独立Artifact审核](../results/P07/e07-d06-address-v0
 |---|---|---|
 | V00 | 派生实验分支，归档设计及冻结基线 | CLOSED（文档准备范围，见[基线记录](../results/P07/v00-af-packet-baseline-v0.1.md)） |
 | V01 | 隔离 namespace/veth 原型，无 HY2、无现行 Adapter 修订 | CLOSED（amd64 Actions 原语验收，见[实测](../results/P07/v01-af-packet-primitive-v0.1.md)） |
-| V02 | 最小双后端 C 实现、CLI、权限收缩及日志 | NEXT / NOT STARTED |
-| V03 | TAP 回归、四组合互操作及控制面 | NOT STARTED |
+| V02 | 最小双后端 C 实现、CLI、权限收缩及日志 | CLOSED（amd64 Actions 候选准入，见[实测](../results/P07/v02-af-packet-candidate-v0.1.md)） |
+| V03 | TAP 回归、四组合互操作及控制面 | NEXT / NOT STARTED |
 | V04 | 帧完整性、MTU、offload、链路本地协议及异常 | NOT STARTED |
 | V05 | amd64/arm64 CI、ARMv5 编译和 ABI 审核 | NOT STARTED |
 | V06 | 非特权 Incus 隔离 MTU1500 网络、权限及生命周期 | NOT STARTED |
@@ -172,3 +172,9 @@ V00 收尾时的 V01 准入要求：先验证单个双向 AF_PACKET Socket、`PA
 V01.01–04 在独立 amd64 GitHub Actions 网络 namespace 中全部 PASS（[R2](https://github.com/SiliCAT/hy2-test/actions/runs/49811125349)，[实测归档](../results/P07/v01-af-packet-primitive-v0.1.md)）；R1 的 FDB JSON 字段假设导致验收脚本 FAIL，保留历史记录，仅修订读表和断言后复跑。单个双向 AF_PACKET Socket、混杂模式、收发方向过滤及回退、MAC 学习、64/1514B 完整帧、UDP 原语回送、截断/统计检查、NET_RAW 初始化后收缩和正常/SIGTERM 清理通过。明确观察到默认 veth Offload 下 TCP SYN 和满尺寸 UDP 帧的 `TP_STATUS_CSUMNOTREADY` 及未完成传输层校验和；仅调整专用 veth 两端的实验组合后复测正确。V01 CLOSED（amd64 原语范围），不据此推定全部 offload 组合、实际 Incus 权限、性能或 HY2 端到端通过。原 C Adapter、协议、既有 TAP 分支及 main 保持冻结。
 
 **下一断点 V02 / NOT STARTED**：在实验分支内实现最小双后端 C Adapter，TAP 默认行为兼容，显式新增 packet 后端，复用 UDP/控制面；将 V01 的方向、完整性和权限约束纳入实现及日志。V03–V07 按既定计划独立验收；本次不启动 V02、不部署实机、不变更 HY2 或旧通道。
+
+### V02 收尾（2026-12-16）
+
+C 单文件双后端候选、[CLI v1.3 增量](p07-adapter-cli-v1.3.md)、独立工作流及候选门禁已实现。Run 49813516328 首轮全 PASS；[归档及独立 Artifact 审核](../results/P07/v02-af-packet-candidate-v0.1.md) CLOSED（amd64）。59,040 B 静态 musl ELF；原26项 CLI 和新增40项 CLI 检查通过；11项启动拒绝、两个角色各双向64B完整帧、清空 Effective/Permitted/Inheritable/Ambient、NoNewPrivs 与新 raw socket EPERM 实际检查、正常 INT/TERM 回收、MTU/carrier/IPv4配置变化3项失败退出和回收通过。旧 TAP 逻辑/协议v1.0保留，旧 TAP 分支和 main 未改变；仅新分支候选，未替换现网。专用 veth offload 组合沿用 V01，真实满MTU与元数据异常及周期统计/接口重建未验收，V04补充。实际 Incus permissions/systemd、架构及性能均不提前判定。
+
+**下一断点 V03 / NOT STARTED**：先在隔离工作流环境回归 TAP，再对 TAP↔TAP、AF_PACKET↔TAP、TAP↔AF_PACKET、AF_PACKET↔AF_PACKET 分组开展互操作与原控制面门禁；不提前启动 V04–V07，也不变更现有部署与 HY2。
