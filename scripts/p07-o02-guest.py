@@ -153,15 +153,29 @@ def networkd_topology(pid):
         root=Path(d)
         cfg=make_netplan(root)
         log=tempfile.TemporaryFile()
-        shell='''umount /sys; mount -t sysfs sysfs /sys
+        shell='''set -x
+umount /sys; mount -t sysfs sysfs /sys
 mount -t tmpfs tmpfs /run
 mkdir -p /run/systemd/network /run/systemd/netif /run/udev /run/dbus
 mount --bind "$1" /run/systemd/network
 mkdir -p /run/systemd/netif/links /run/systemd/netif/leases
 chown -R systemd-network:systemd-network /run/systemd/netif
-dbus-daemon --system --fork --nopidfile
-export SYSTEMD_LOG_LEVEL=debug SYSTEMD_IN_CONTAINER=1
-exec /usr/lib/systemd/systemd-networkd'''
+ls -l /run/systemd/network
+dbus-daemon --system --nofork --nopidfile --print-address=2 &
+bus=$!
+trap 'kill "$bus" 2>/dev/null || true' EXIT
+for i in {1..50}; do
+    test -S /run/dbus/system_bus_socket && break
+    sleep .1
+done
+test -S /run/dbus/system_bus_socket
+export SYSTEMD_LOG_TARGET=console SYSTEMD_LOG_LEVEL=debug SYSTEMD_LOG_COLOR=0 container=p07
+echo NETWORKD_START
+/usr/lib/systemd/systemd-networkd & 
+nd=$!
+trap 'kill "$nd" "$bus" 2>/dev/null || true; wait "$nd" "$bus" 2>/dev/null || true' EXIT
+trap 'exit 0' TERM INT
+wait "$nd"'''
         with lab.inside(pid):
             p=subprocess.Popen(["unshare","--mount","--propagation","private","--pid","--fork","--kill-child","--mount-proc","--","bash","-ceu",shell,"p07",str(cfg)],
                                stdout=log,stderr=subprocess.STDOUT)
@@ -173,7 +187,9 @@ exec /usr/lib/systemd/systemd-networkd'''
                     if all(x in ports and "UP" in ports[x]["flags"] for x in ("homenet0","normtx0","l2uplink0","brnorm")):
                         if all(ports[x].get("master")=="brnorm" for x in ("homenet0","normtx0")): break
                 time.sleep(.1)
-            else: raise AssertionError("networkd did not configure topology")
+            else:
+                with lab.inside(pid): event("NETWORKD_TIMEOUT_LINKS",links=lab.links())
+                raise AssertionError("networkd did not configure topology")
             # Apply generated .link with the real builtin after device creation;
             # this explicitly models a guest oneshot, not automatic udev timing.
             apply_link(pid,cfg,"normtx0")

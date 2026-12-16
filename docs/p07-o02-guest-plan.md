@@ -45,3 +45,11 @@ range directly from initial fixture root without mutating host account
 configuration. Netplan rejects transmit-checksum-offload on virtual-ethernets;
 use generated topology plus native .link for the local TX boundary.
 R2 corrects those test setup issues; no product changes or reduced frame gate.
+
+R2 run 49920837238: five data-plane profiles passed the workflow;
+direct guest all-off and local bridge default are real negative controls.
+Mapped guest .link and fully bilateral mapped guest both qualified across
+two recreations, both outer host defaults unchanged. Networkd job generated
+the correct Netplan topology, but timed out before topology state; its log
+was empty. R3 replaces the forked D-Bus startup with explicit socket wait
+and console logging; all previous strict tests remain.
