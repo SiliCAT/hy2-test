@@ -117,3 +117,17 @@ strict gate and corpus. O02 real host udev creation/recreation passed
 twice, but the lab private config mount failed; use the existing
 /run/systemd/network directory (private bind mount) and log full command
 stderr for diagnosis. Native profile gates remain unchanged.
+
+### R3 / R4 refinement: fragmented Ethernet payload
+
+R3 O02 private mount error explicitly stated sysfs already mounted.
+Unmount only in the private mount namespace, then mount sysfs for the
+selected network namespace. No host sysfs or real host configuration change.
+Add four actual fragmented IPv4/UDP Ethernet cases (unicast and multicast
+in each direction), checking two original fragments versus relay/destination
+bytes. For MACVTAP L-R multicast only, independently validate and record
+possible kernel IPv4 reassembly: it is a transparency deficiency, not
+a successful original Ethernet-frame equivalence. This is an additional
+negative classification on top of the ordinary corpus, not a relaxed
+checksum or integrity gate. See drivers/net/macvlan.c macvlan_handle_frame
+and ip_check_defrag.

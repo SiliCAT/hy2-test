@@ -117,7 +117,7 @@ def declaration(dev,container):
         before=feature(dev,"declaration-before")
         event("LINK_CONFIG",dev=dev,content=linkfile.read_text())
         output=run("unshare","--mount","--propagation","private","--","bash","-ceu",
-            'mount -t sysfs sysfs /sys; mount --bind "$1" /run/systemd/network; '
+            'umount /sys; mount -t sysfs sysfs /sys; mount --bind "$1" /run/systemd/network; '
             'mount -t tmpfs tmpfs /run/udev; '
             'SYSTEMD_LOG_LEVEL=debug udevadm test-builtin net_setup_link "/sys/class/net/$2"',
             "p07",str(cfg),dev)
@@ -405,6 +405,57 @@ def native_matrix(eps,relay,mon):
         event("INGRESS_OBSERVATION",oversized=oversized,checksum_partial=partial,frames=len(observed),socket_packets=packets,socket_drops=drops)
     return all(outcomes),oversized,partial
 
+def checksum(data):
+    if len(data)%2: data+=b"\0"
+    total=sum(struct.unpack("!%dH"%(len(data)//2),data))
+    while total>>16: total=(total&65535)+(total>>16)
+    return (~total)&65535
+
+def fragment_matrix(eps,macs,relay):
+    # MACVLAN multicast receive processing may defragment IPv4. Test this
+    # explicitly: successful UDP application delivery is not L2 transparency.
+    with contextlib.ExitStack() as st:
+        raw=[st.enter_context(v4.raw(p,"end0",True)) for p in eps]
+        for i in (0,1):
+            st.enter_context(v4.native_socket(eps[i],socket.AF_INET,socket.SOCK_DGRAM,V4[i],40002))
+        for i in (0,1):
+            for multicast in (False,True):
+                src=socket.inet_aton(V4[i])
+                dst=socket.inet_aton("239.1.2.3" if multicast else V4[1-i])
+                smac=bytes.fromhex(macs[i].replace(":",""))
+                dmac=bytes.fromhex("01005e010203" if multicast else macs[1-i].replace(":",""))
+                ident=0x7010+2*i+int(multicast)
+                payload=hashlib.shake_256(repr((i,multicast,"fragment")).encode()).digest(136)
+                udp=struct.pack("!HHHH",40001,40002,144,0)+payload
+                ucs=checksum(src+dst+b"\0\x11"+struct.pack("!H",len(udp))+udp) or 65535
+                udp=udp[:6]+struct.pack("!H",ucs)+payload
+                def packet(part,flags):
+                    h=struct.pack("!BBHHHBBH4s4s",0x45,0,20+len(part),ident,flags,64,17,0,src,dst)
+                    h=h[:10]+struct.pack("!H",checksum(h))+h[12:]
+                    return dmac+smac+b"\x08\x00"+h+part
+                expected=[packet(udp[:80],0x2000),packet(udp[80:],10)]
+                offset=len(relay.records)
+                for b in expected: assert raw[i].send(b)==len(b)
+                time.sleep(.1)
+                def match(b):
+                    return len(b)>=34 and b[12:14]==b"\x08\x00" and b[18:20]==struct.pack("!H",ident) and b[26:34]==src+dst
+                rx=[b for b,_,_ in v4.observe(raw[1-i],match,.35)]
+                direction=("L-R","R-L")[i]
+                tx=[b for d,b in relay.data(offset) if d==direction and match(b)]
+                assert collections.Counter(tx)==collections.Counter(rx),(direction,multicast,tx,rx)
+                exact=collections.Counter(tx)==collections.Counter(expected)
+                changed="NONE"
+                if not exact:
+                    assert PROFILE=="macvtap" and i==0 and multicast,(PROFILE,direction,multicast,len(tx))
+                    assert len(tx)==1,("unexpected fragment loss/duplication",len(tx))
+                    version,proto,assembled,valid=v4.parse_ip(tx[0])
+                    assert version==4 and proto==17 and valid and assembled==udp
+                    assert tx[0][:14]==expected[0][:14] and not (int.from_bytes(tx[0][20:22],"big")&0x3fff)
+                    changed="IPV4_REASSEMBLY"
+                event("FRAGMENT_VERDICT",direction=direction,multicast=multicast,exact=exact,
+                      transformation=changed,expected=[{"bytes":len(b),"sha256":digest(b)} for b in expected],
+                      observed=[{"bytes":len(b),"sha256":digest(b)} for b in tx])
+
 def trial(cycle):
     with contextlib.ExitStack() as st:
         ep=[st.enter_context(lab.keeper()) for _ in range(2)]
@@ -448,6 +499,7 @@ def trial(cycle):
             collect(mon) # native phase uses distinct observation
             mon.getsockopt(v4.SOL_PACKET,6,8)
             ok,large,partial=native_matrix(ep,relay,mon)
+            fragment_matrix(ep,(ml,mr),relay)
             sa=a.stop(); sb=b.stop()
             event("SUMMARIES",left=sa,right=sb)
             for s in (sa,sb):
