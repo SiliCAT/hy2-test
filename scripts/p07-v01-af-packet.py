@@ -447,8 +447,18 @@ def generate_ip(w, proto, token, strict):
 
 
 def fdb_has(mac):
-    rows = json.loads(command("bridge", "-j", "fdb", "show", "br", "br-test"))
-    return any(x.get("mac") == mac.hex(":") and x.get("dev") == "hostp" for x in rows)
+    deadline = time.monotonic() + 1
+    while True:
+        rows = json.loads(command("bridge", "-j", "fdb", "show", "br", "br-test"))
+        entries = [x for x in rows if x.get("mac") == mac.hex(":")]
+        if any(x.get("ifname", x.get("dev")) == "hostp" and "self" not in x.get("flags", []) for x in entries):
+            log("FDB_LEARNED", mac=mac.hex(":"), entries=entries)
+            return True
+        if time.monotonic() >= deadline:
+            log("FDB_NOT_LEARNED", mac=mac.hex(":"), rows=rows,
+                text=command("bridge", "fdb", "show", "br", "br-test"))
+            return False
+        time.sleep(.02)
 
 
 def primitive(pid):
