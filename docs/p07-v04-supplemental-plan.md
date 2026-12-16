@@ -2,7 +2,7 @@
 
 Status: implemented, awaiting real Actions evidence. V04.01–04 already
 accepted at 764198ad; archive d5165cf. Frozen candidate source SHA256
-95ffb8b11a72adc5485084692e7d92e5669c04da2a23369e87b45962bf345c3f;
+95ffb8b11a72adc5485084692e7b92e5669c04da2a23369e87b45962bf345c3f;
 amd64 binary SHA256
 34941812ff433cd832c3bd98a14e391b97b03beb6c32c30fb017517bb48189ef.
 Supplemental workflow builds and explicitly verifies both. No Adapter/source,
@@ -41,3 +41,10 @@ Three independently isolated cases, failure of one does not suppress next.
 Mandatory artifact and clean parent namespace on all exits. Pass verdict
 means observed matrix passed, **not** automatic closure of unexercised
 branches, bridge/Incus or HY2 integration.
+
+### R01 / R02
+R01 run 49865483544 stopped in the source identity gate: a transcribed
+expected SHA256 had one incorrect character (d instead of b). The observed
+candidate source hash was identical to the accepted V02/V03/V04 source.
+R02 corrects the expected digest from the frozen source bytes; gate remains
+strict. No test reached runtime in R01; no candidate change.

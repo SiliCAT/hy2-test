@@ -33,7 +33,7 @@ jobs:
           printf 'commit=%s\nrun_id=%s\nrun_attempt=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > build/v04supp/evidence/ci.txt
           sha256sum prototypes/external-tap/native/adapter.c scripts/p07-native-build-amd64.sh scripts/p07-v04-supplemental* scripts/p07-v04-dataplane.py scripts/p07-v03-interop.py scripts/p07-e07-address.py .github/workflows/p07-v04-supplemental.yml > build/v04supp/evidence/source-SHA256SUMS
           cat build/v04supp/evidence/source-SHA256SUMS
-          printf '%s  %s\n' 95ffb8b11a72adc5485084692e7d92e5669c04da2a23369e87b45962bf345c3f prototypes/external-tap/native/adapter.c | sha256sum -c -
+          printf '%s  %s\n' 95ffb8b11a72adc5485084692e7b92e5669c04da2a23369e87b45962bf345c3f prototypes/external-tap/native/adapter.c | sha256sum -c -
           bash -n scripts/p07-v04-supplemental-run.sh
           bash -n scripts/p07-native-build-amd64.sh
           python3 -c 'from pathlib import Path; [compile(p.read_bytes(),str(p),"exec") for p in map(Path,("scripts/p07-v04-supplemental.py","scripts/p07-v04-dataplane.py","scripts/p07-v03-interop.py","scripts/p07-e07-address.py"))]'
