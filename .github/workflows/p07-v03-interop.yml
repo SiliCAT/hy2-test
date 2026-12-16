@@ -1,0 +1,131 @@
+name: P07 V03 TAP regression and backend interoperability
+
+on:
+  push:
+    branches: [test/p07-af-packet]
+    paths:
+      - prototypes/external-tap/native/adapter.c
+      - scripts/p07-native-build-amd64.sh
+      - scripts/p07-v03-interop.py
+      - scripts/p07-v03-interop-run.sh
+      - scripts/p07-e07-address*
+      - scripts/p07-n06-edge*
+      - scripts/p07-n06-interface*
+      - .github/workflows/p07-v03-interop.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  v03-amd64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Record identity and syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/v03/evidence
+          printf 'commit=%s\nrun_id=%s\nrun_attempt=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > build/v03/evidence/ci.txt
+          sha256sum prototypes/external-tap/native/adapter.c scripts/p07-native-build-amd64.sh scripts/p07-v03-interop* scripts/p07-e07-address* scripts/p07-n06-edge* scripts/p07-n06-interface* .github/workflows/p07-v03-interop.yml > build/v03/evidence/source-SHA256SUMS
+          cat build/v03/evidence/source-SHA256SUMS
+          for f in scripts/p07-v03-interop-run.sh scripts/p07-native-build-amd64.sh scripts/p07-e07-address-run.sh scripts/p07-n06-edge-run.sh scripts/p07-n06-interface-run.sh; do bash -n "$f"; done
+          python3 -c 'from pathlib import Path; [compile(p.read_bytes(),str(p),"exec") for p in map(Path,("scripts/p07-v03-interop.py","scripts/p07-e07-address.py","scripts/p07-n06-edge.py","scripts/p07-n06-interface.py"))]'
+      - name: Prepare compiler and isolated lab tools
+        id: setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends gcc musl-tools linux-libc-dev binutils file iproute2 ethtool util-linux python3 kmod nftables
+            if [[ ! -c /dev/net/tun ]]; then sudo modprobe tun; fi
+            test -c /dev/net/tun
+            sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin hy2-tap
+            id hy2-tap
+            uname -a
+            dpkg-query -W iproute2 ethtool util-linux python3 nftables
+            python3 -c 'import os; assert hasattr(os,"setns")'
+          } 2>&1 | tee build/v03/evidence/setup.log
+      - name: Build one static candidate (including legacy CLI)
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/p07-native-build-amd64.sh "$PWD/build/v03" 2>&1 | tee build/v03/evidence/build.log
+          (cd build/v03/dist && sha256sum -c SHA256SUMS)
+      - name: Run unchanged historical TAP regressions
+        id: legacy
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin=build/v03/dist/hy2-adapter-linux-amd64
+          sha=$(awk '{print $1}' build/v03/dist/SHA256SUMS)
+          run() {
+            local name=$1 rc=0; shift
+            sudo bash "$@" 2>&1 | tee "build/v03/evidence/$name.log" || rc=$?
+            printf '%s rc=%s\n' "$name" "$rc" | tee -a build/v03/evidence/legacy-verdict.txt
+            if (( rc != 0 )); then fail=1; fi
+          }
+          fail=0
+          run n06e-local scripts/p07-n06-edge-run.sh "$bin" local "$sha"
+          run n06e-collision scripts/p07-n06-edge-run.sh "$bin" collision "$sha"
+          run n06i-client scripts/p07-n06-interface-run.sh "$bin" client "$sha"
+          run n06i-server scripts/p07-n06-interface-run.sh "$bin" server "$sha"
+          run e07d06-address scripts/p07-e07-address-run.sh "$bin" "$sha"
+          test "$fail" = 0
+      - name: V03.01-04 isolated real Adapter pairs
+        id: interop
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin=build/v03/dist/hy2-adapter-linux-amd64
+          sha=$(awk '{print $1}' build/v03/dist/SHA256SUMS)
+          fail=0
+          for case in V03.01 V03.02 V03.03 V03.04; do
+            rc=0
+            sudo bash scripts/p07-v03-interop-run.sh "$bin" "$sha" "$case" 2>&1 | tee "build/v03/evidence/$case.log" || rc=$?
+            printf '%s rc=%s\n' "$case" "$rc" | tee -a build/v03/evidence/matrix-verdict.txt
+            if (( rc != 0 )); then fail=1; fi
+          done
+          test "$fail" = 0
+          python3 - <<'PY'
+          import json, pathlib
+          root=pathlib.Path("build/v03/evidence")
+          combos={"V03.01":("tap","tap"),"V03.02":("packet","tap"),
+                  "V03.03":("tap","packet"),"V03.04":("packet","packet")}
+          for case, (client,server) in combos.items():
+              lines=(root/(case+".log")).read_text().splitlines()
+              ev=[json.loads(s) for s in lines if s.startswith('{"case":')]
+              assert all(e["case"]==case for e in ev)
+              assert len([e for e in ev if e["event"]=="EXACT"])==10, case
+              assert len([e for e in ev if e["event"]=="CONTROL_TIMEOUT"])==1, case
+              assert len([e for e in ev if e["event"]=="EXIT"])==3, case
+              assert len([e for e in ev if e["event"]=="FIXED_READY"])==1, case
+              assert len([e for e in ev if e["event"]=="DYNAMIC_READY"])==1, case
+              assert [e for e in ev if e["event"]=="PASS"]==[dict(event="PASS",case=case,client=client,server=server,cleanup=True)], case
+              assert "PARENT_NAMESPACE_UNCHANGED rc=0" in lines and "STAGED_EXECUTABLE_CLEANUP PASS" in lines, case
+          print("PASS: four real Adapter combinations; 40 exact frames and eight control timeouts")
+          PY
+      - name: Final verdict
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          mkdir -p build/v03/evidence
+          printf 'setup=%s\nbuild=%s\nlegacy=%s\ninterop=%s\n' '${{ steps.setup.outcome }}' '${{ steps.build.outcome }}' '${{ steps.legacy.outcome }}' '${{ steps.interop.outcome }}' | tee build/v03/evidence/verdict.txt
+          test '${{ steps.setup.outcome }}/${{ steps.build.outcome }}/${{ steps.legacy.outcome }}/${{ steps.interop.outcome }}' = success/success/success/success
+          echo V03_VERDICT=PASS | tee -a build/v03/evidence/verdict.txt
+      - name: Upload candidate and evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: p07-v03-interop-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/v03/
+          if-no-files-found: error
+          retention-days: 30
