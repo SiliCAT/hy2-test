@@ -46,3 +46,11 @@ job does not cancel other architectures; upload failure evidence too.
 Do not classify ARMv5 QEMU CLI or compile-time ABI as real Pogoplug
 AF_PACKET/TAP/privilege/MTU/control timer acceptance. Real ARMv5 target
 qualification remains an explicit next target-machine activity.
+
+### R01 / R02
+
+R01 run 49868640928: both native builds reached the new ABI probe but
+GCC rejected direct boolean use of the musl CMSG_NXTHDR macro with
+-Werror=address. R02 materializes the returned pointer before comparing
+with NULL; same ABI assertion, compiler warnings stay fatal. No source,
+toolchain or candidate build option changes.

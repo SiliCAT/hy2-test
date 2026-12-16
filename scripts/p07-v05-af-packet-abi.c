@@ -122,7 +122,10 @@ int main(void)
     memcpy(CMSG_DATA(c),&aux,sizeof(aux));
     struct tpacket_auxdata copy={0};
     memcpy(&copy,CMSG_DATA(c),sizeof(copy));
-    if (copy.tp_status!=8 || copy.tp_len!=1514 || copy.tp_snaplen!=1514 || CMSG_NXTHDR(&msg,c))
+    /* Materialize the macro result before checking for the terminal NULL;
+     * musl macro expansion in a boolean context can trigger -Waddress. */
+    struct cmsghdr *next=CMSG_NXTHDR(&msg,c);
+    if (copy.tp_status!=8 || copy.tp_len!=1514 || copy.tp_snaplen!=1514 || next!=NULL)
         return 3;
     printf("V05_ABI pointer=%zu time_t=%zu ifreq=%zu sockaddr_ll=%zu tpacket_auxdata=%zu "
            "packet_mreq=%zu tpacket_stats=%zu msghdr=%zu cmsghdr=%zu cmsg_len=%zu cmsg_space=%zu "
