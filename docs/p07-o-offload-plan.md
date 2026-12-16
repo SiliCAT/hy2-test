@@ -92,3 +92,17 @@ set_offload, TUNSETIFF; systemd.link(5); Netplan networkd offload keys;
 Incus bridged NIC host_name/unix-char. Actual runner identity, complete
 features, application logs, runtime evidence, source and binaries are
 uploaded independently even on failure.
+
+
+### R1 observations / R2 refinement
+
+R1 (run 49914518769) exposed a test logger keyword collision after the raw corpus,
+a genuine systemd feature gap (aggregate TSO still on, AccECN child feature on)
+and a MACVTAP multicast delivery failure after the six unicast frames.
+R2 fixes the logger, requires the intended individual checksum/segmentation/GRO
+features and records any active residual TCP child instead of treating the
+aggregate as proof of failure or equivalence. Standard IPv4/IPv6 data-plane
+tests are not evidence of AccECN-specific coverage.
+MACVTAP passthru explicitly enables promiscuity on the MACVTAP netdev to cover
+arbitrary multicast, not merely on its lower interface. No offload toggles are
+applied to the MACVTAP lower veth. The original raw corpus remains unchanged.

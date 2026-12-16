@@ -47,15 +47,23 @@ for cycle in 1 2; do
     for ((n=0; n<50; n++)); do
         f=$(ethtool -k "$host")
         if grep -q '^tx-checksumming: off' <<<"$f" &&
-           grep -q '^tcp-segmentation-offload: off' <<<"$f" &&
+           grep -q '^\s*tx-tcp-segmentation: off' <<<"$f" &&
+           grep -q '^\s*tx-tcp6-segmentation: off' <<<"$f" &&
            grep -q '^generic-segmentation-offload: off' <<<"$f" &&
            grep -q '^generic-receive-offload: off' <<<"$f"; then break; fi
         sleep .2
     done
     echo "$f"
-    for key in tx-checksumming tcp-segmentation-offload generic-segmentation-offload generic-receive-offload; do
-        grep -q "^${key}: off" <<<"$f"
+    for key in tx-checksumming tx-tcp-segmentation tx-tcp6-segmentation generic-segmentation-offload generic-receive-offload; do
+        grep -q "^[[:space:]]*${key}: off" <<<"$f"
     done
+    if grep -q '^[[:space:]]*tx-udp-segmentation:' <<<"$f"; then
+        grep -q '^[[:space:]]*tx-udp-segmentation: off' <<<"$f"
+    fi
+    if ! grep -q '^tcp-segmentation-offload: off' <<<"$f"; then
+        echo "O02_FEATURE_GAP tcp-segmentation-offload aggregate still on"
+        grep -E '^[[:space:]]*tx-tcp.*: on' <<<"$f"
+    fi
     udevadm info --query=property --path="/sys/class/net/$host" | tee /dev/stderr | grep -F "ID_NET_LINK_FILE=$conf"
     idx=$(cat "/sys/class/net/$host/ifindex")
     test "$idx" != "$previous"

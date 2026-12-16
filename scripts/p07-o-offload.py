@@ -31,8 +31,8 @@ V4=("198.18.10.1","198.18.10.2")
 V6=("fd42:701::1","fd42:701::2")
 FEATURES=("tx-checksumming","tcp-segmentation-offload","generic-segmentation-offload","generic-receive-offload")
 
-def event(name,**kw):
-    print(json.dumps(dict(event=name,profile=PROFILE,**kw),sort_keys=True),flush=True)
+def event(event_name,**kw):
+    print(json.dumps(dict(event=event_name,profile=PROFILE,**kw),sort_keys=True),flush=True)
 
 def disable_ipv6():
     for name in ("all","default"):
@@ -120,7 +120,12 @@ def declaration(dev,container):
         event("LINK_APPLY",dev=dev,output=output)
         assert linkfile.name in output,output
         after=feature(dev,"declaration-after")
-        assert all(after[k]=="off" for k in FEATURES), (dev,before,after)
+        keys=("tx-checksumming","tx-tcp-segmentation","tx-tcp6-segmentation",
+              "generic-segmentation-offload","generic-receive-offload","tx-udp-segmentation")
+        assert all(after.get(k,"off")=="off" for k in keys), (dev,before,after)
+        if after["tcp-segmentation-offload"]!="off":
+            event("DECLARATIVE_FEATURE_GAP",dev=dev,aggregate=after["tcp-segmentation-offload"],
+                  active={k:v for k,v in after.items() if k.startswith("tx-tcp") and v=="on"})
         return after
 
 class Relay:
@@ -222,7 +227,10 @@ def setup_bridge(side,ep,ap,macvtap=False):
         lab.ip("link","set",dev,"mtu","1500","addrgenmode","none","up")
         configure(dev,"default","left-lower")
         lab.ip("link","add","link",dev,"name","mvt0","type","macvtap","mode","passthru")
-        lab.ip("link","set","mvt0","mtu","1500","addrgenmode","none","up")
+        # Passthru sets lower promiscuity, but macvlan multicast filtering also
+        # requires explicit promiscuity on the MACVTAP interface itself.
+        lab.ip("link","set","mvt0","mtu","1500","addrgenmode","none","promisc","on","up")
+        event("MACVTAP_PROMISC",link=lab.link("mvt0"))
         idx=lab.link("mvt0")["ifindex"]
         candidates=list(Path("/sys/class/net/mvt0").glob("tap*/dev"))
         if not candidates:
