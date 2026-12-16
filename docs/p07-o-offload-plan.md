@@ -106,3 +106,14 @@ tests are not evidence of AccECN-specific coverage.
 MACVTAP passthru explicitly enables promiscuity on the MACVTAP netdev to cover
 arbitrary multicast, not merely on its lower interface. No offload toggles are
 applied to the MACVTAP lower veth. The original raw corpus remains unchanged.
+
+### R2 observations / R3 refinement
+
+Run 49915133832: host-tx, both-all and MACVTAP qualified; default
+observed not qualified. The two other O01 jobs reached their respective
+data-plane outcomes but failed the zero-unready-drop gate (one startup
+frame each). Bring endpoint IPs up only after HELLO/ACK, retain the same
+strict gate and corpus. O02 real host udev creation/recreation passed
+twice, but the lab private config mount failed; use the existing
+/run/systemd/network directory (private bind mount) and log full command
+stderr for diagnosis. Native profile gates remain unchanged.

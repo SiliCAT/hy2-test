@@ -69,7 +69,11 @@ def configure(dev,mode,where):
     return f
 
 def run(*args):
-    return subprocess.check_output(args,text=True,stderr=subprocess.STDOUT)
+    try:
+        return subprocess.check_output(args,text=True,stderr=subprocess.STDOUT)
+    except subprocess.CalledProcessError as exc:
+        event("COMMAND_FAILURE",command=list(args),code=exc.returncode,output=exc.output)
+        raise
 
 def declaration(dev,container):
     # Private mount hierarchy, including fresh sysfs in the selected netns.
@@ -113,7 +117,7 @@ def declaration(dev,container):
         before=feature(dev,"declaration-before")
         event("LINK_CONFIG",dev=dev,content=linkfile.read_text())
         output=run("unshare","--mount","--propagation","private","--","bash","-ceu",
-            'mount -t sysfs sysfs /sys; mount --bind "$1" /etc/systemd/network; '
+            'mount -t sysfs sysfs /sys; mount --bind "$1" /run/systemd/network; '
             'mount -t tmpfs tmpfs /run/udev; '
             'SYSTEMD_LOG_LEVEL=debug udevadm test-builtin net_setup_link "/sys/class/net/$2"',
             "p07",str(cfg),dev)
@@ -214,12 +218,8 @@ def setup_bridge(side,ep,ap,macvtap=False):
     with lab.inside(ep):
         lab.ip("link","set","end0","mtu","1500","addrgenmode","none","multicast","off","up")
         configure("end0","source" if side=="l" else "all",side+"-endpoint")
-        # Do not alter the sender-to-bridge peer's offload. No bridge bypass.
-        Path("/proc/sys/net/ipv6/conf/end0/disable_ipv6").write_text("0\n")
-        Path("/proc/sys/net/ipv6/conf/end0/accept_ra").write_text("0\n")
-        i=0 if side=="l" else 1
-        lab.ip("addr","add",V4[i]+"/24","dev","end0")
-        lab.ip("-6","addr","add",V6[i]+"/64","dev","end0","nodad")
+        # Leave addresses absent until both adapters are ready, so setup
+        # control traffic is not mistaken for a data-plane startup race.
         emac=lab.link("end0")["address"]
     node=None
     if macvtap:
@@ -419,10 +419,6 @@ def trial(cycle):
         right,mr,_=setup_bridge("r",ep[1],ap[1])
         host_index=lab.link("lhost")["ifindex"]
         try:
-            for i in (0,1):
-                with lab.inside(ep[i]):
-                    for remote in (V4[1-i],V6[1-i]):
-                        lab.ip("neigh","replace",remote,"lladdr",(mr,ml)[i],"nud","permanent","dev","end0")
             # Receive monitor before the adapter (MACVTAP lower, not its post-normalization char FD).
             monitor_pid,monitor_dev=(os.getpid(),"lower0") if mac else (ap[0],"l2uplink0")
             mon=st.enter_context(v4.raw(monitor_pid,monitor_dev))
@@ -439,6 +435,15 @@ def trial(cycle):
             b=v4.Adapter(ap[1],"client",right,"packet","--bind",R+":0","--peer",RP+":19002")
             st.callback(b.close)
             b.ready((RP,19002)); a.ready((LP,19002))
+            for i in (0,1):
+                with lab.inside(ep[i]):
+                    Path("/proc/sys/net/ipv6/conf/end0/accept_ra").write_text("0\n")
+                    Path("/proc/sys/net/ipv6/conf/end0/disable_ipv6").write_text("0\n")
+                    lab.ip("addr","add",V4[i]+"/24","dev","end0")
+                    lab.ip("-6","addr","add",V6[i]+"/64","dev","end0","nodad")
+                    for remote in (V4[1-i],V6[1-i]):
+                        lab.ip("neigh","replace",remote,"lladdr",(mr,ml)[i],"nud","permanent","dev","end0")
+            time.sleep(.2)
             raw_matrix(ep,(ml,mr),relay)
             collect(mon) # native phase uses distinct observation
             mon.getsockopt(v4.SOL_PACKET,6,8)
