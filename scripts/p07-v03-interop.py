@@ -165,14 +165,48 @@ def exact_summary(s, tx, rx, tb, rb, *, changes=0, unready=0, invalid=0):
     assert s["invalid"] == invalid, s
     assert s["hello"] >= 1 and s["ack"] >= 1, s
 
+def pre_ready_monitor(pid, backend):
+    # Observe the Adapter-facing link, including bridge-originated frames.
+    with lab.inside(pid):
+        sock = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3))
+        try:
+            sock.bind(("tap0" if backend == "tap" else "l2uplink0", 0))
+            return sock
+        except BaseException:
+            sock.close()
+            raise
+
+def pre_ready_frames(sock, backend, expected):
+    # TAP delivery to its FD is visible as PACKET_OUTGOING; veth delivery
+    # is received ingress. No additional test frames have been sent yet.
+    frames = []
+    deadline = time.monotonic() + .2
+    while time.monotonic() < deadline:
+        sock.settimeout(max(.001, deadline-time.monotonic()))
+        try:
+            data, addr = sock.recvfrom(65535)
+        except TimeoutError:
+            break
+        if (addr[2] == socket.PACKET_OUTGOING) == (backend == "tap"):
+            frames.append(data)
+    event("PRE_READY_L2", backend=backend, injected_matches=frames.count(expected),
+          frames=[dict(bytes=len(b), ethertype=b[12:14].hex(),
+                       sha256=hashlib.sha256(b).hexdigest()) for b in frames])
+    assert frames.count(expected) == 1, "pre-ready probe not seen exactly once at backend"
+    assert all(14 <= len(b) <= 1514 for b in frames), "unexpected pre-ready frame length"
+    if backend == "packet":
+        assert frames == [expected], "unexpected traffic on dedicated veth"
+    return len(frames)
+
 def drop_hello(pid, source, dest):
-    # Only this isolated client namespace, only 8-byte UDP controls to server.
-    # Keep actual data path intact, no source/code/timer changes.
+    # Drop at the receiving server namespace's INPUT hook. OUTPUT drop
+    # returns EPERM to sendto(), which is a different failure than silent loss.
+    # Only the 8-byte client->server UDP control messages are affected.
     with lab.inside(pid):
         rules = f"""table inet v03 {{
-          chain output {{
-            type filter hook output priority 0; policy accept;
-            ip saddr {source[0]} ip daddr {dest[0]} udp sport {source[1]} udp dport {dest[1]} udp length 16 counter drop
+          chain input {{
+            type filter hook input priority 0; policy accept;
+            iifname "udp0" ip saddr {source[0]} ip daddr {dest[0]} udp sport {source[1]} udp dport {dest[1]} udp length 16 counter drop
           }}
         }}"""
         subprocess.run(["nft", "-f", "-"], input=rules, text=True, check=True)
@@ -181,6 +215,7 @@ def drop_hello(pid, source, dest):
 def interop(cp, sp, ci, si, cb, sb):
     with contextlib.ExitStack() as st:
         cr, sr = st.enter_context(lab.raw(cp)), st.enter_context(lab.raw(sp))
+        monitor = st.enter_context(pre_ready_monitor(sp, sb))
         server = Adapter(sp, "server", si, sb, "--bind", f"{S}:{PORT}", "--allow-source", C)
         st.callback(server.close)
         assert server.bind == (S, PORT)
@@ -190,7 +225,8 @@ def interop(cp, sp, ci, si, cb, sb):
             bad.sendto(HELLO, server.bind)
             assert receive(bad, lambda b,a: True, .45) is None
             reject(early, server.bind, sr, 1)
-            assert sr.send(payload(64, 2)) == 64
+            pre_ready_probe = payload(64, 2)
+            assert sr.send(pre_ready_probe) == len(pre_ready_probe)
             assert receive(early, lambda b,a: True, .45) is None
             assert not server.events("READY")
 
@@ -199,6 +235,8 @@ def interop(cp, sp, ci, si, cb, sb):
         assert client.bind == (C, PORT)
         server.ready(client.bind)
         client.ready(server.bind)
+        unready_frames = pre_ready_frames(monitor, sb, pre_ready_probe)
+        monitor.close()
         event("FIXED_READY", client=client.bind, server=server.bind)
         exchange(cr, sr, 64, 3, "client-to-server", "fixed")
         exchange(sr, cr, 64, 4, "server-to-client", "fixed")
@@ -240,7 +278,7 @@ def interop(cp, sp, ci, si, cb, sb):
         # Stop only client->server control (HELLO). No ACK should arrive as consequence.
         # The two actual Adapters must keep moving data, then independently time out.
         start = time.monotonic()
-        drop_hello(cp, dynamic.bind, server.bind)
+        drop_hello(sp, dynamic.bind, server.bind)
         time.sleep(max(0, start + 15 - time.monotonic()))
         exchange(cr, sr, 64, 16, "client-to-server", "control-blocked")
         exchange(sr, cr, 64, 17, "server-to-client", "control-blocked")
@@ -250,13 +288,16 @@ def interop(cp, sp, ci, si, cb, sb):
         assert 23 <= elapsed <= 35, elapsed
         exact_summary(ds, 2, 2, 128, 128)
         # server rejected early frame+bad HELLO, both wrong-source data, bad HELLO,
-        # same-IP wrong-port ACK, and old-port data. One pre-ready L2 frame.
-        exact_summary(ss, 5, 5, 1770, 1770, changes=1, unready=1, invalid=7)
-        with lab.inside(cp):
+        # same-IP wrong-port ACK, and old-port data. Reconcile pre-ready
+        # drop count against the independent Adapter-facing capture.
+        exact_summary(ss, 5, 5, 1770, 1770, changes=1, unready=unready_frames, invalid=7)
+        assert len(server.events("PEER_CHANGED")) == 1
+        with lab.inside(sp):
             rules = json.loads(subprocess.check_output(["nft","-j","list","table","inet","v03"], text=True))
             counters = [e["counter"] for r in rules["nftables"] if "rule" in r
                         for e in r["rule"]["expr"] if "counter" in e]
             assert len(counters) == 1 and counters[0]["packets"] >= 2, rules
+            assert ds["hello"] - ds["ack"] == counters[0]["packets"], (ds, counters)
             event("CONTROL_TIMEOUT", elapsed_seconds=round(elapsed,3), client_summary=ds,
                   server_summary=ss, dropped=counters[0])
             subprocess.run(["nft", "delete", "table", "inet", "v03"], check=True)
