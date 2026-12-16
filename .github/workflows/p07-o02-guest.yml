@@ -1,0 +1,97 @@
+name: P07 O02 guest-local declarative normalization
+
+on:
+  push:
+    branches: [test/p07-af-packet]
+    paths:
+      - scripts/p07-o02-*
+      - .github/workflows/p07-o02-guest.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: ${{ matrix.phase }} ${{ matrix.profile }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - phase: O02
+            profile: direct-guest-all
+          - phase: O02
+            profile: local-default
+          - phase: O02
+            profile: local-tx
+          - phase: O02
+            profile: local-declarative
+          - phase: O02
+            profile: local-duplex
+          - phase: O02
+            profile: networkd
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OUT: build/o02-guest
+      PROFILE: ${{ matrix.profile }}
+      PHASE: ${{ matrix.phase }}
+      CANDIDATE: 34941812ff433cd832c3bd98a14e391b97b03beb6c32c30fb017517bb48189ef
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Identify frozen V05 source and fixtures
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT/evidence"
+          printf 'commit=%s\nrun=%s\nattempt=%s\nphase=%s\nprofile=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$PHASE" "$PROFILE" > "$OUT/evidence/ci.txt"
+          printf '%s  %s\n' 95ffb8b11a72adc5485084692e7b92e5669c04da2a23369e87b45962bf345c3f prototypes/external-tap/native/adapter.c | sha256sum -c -
+          sha256sum prototypes/external-tap/native/adapter.c scripts/p07-o02-* scripts/p07-o-offload.py scripts/p07-native-build-lp64.sh scripts/p07-v04-dataplane.py scripts/p07-v03-interop.py scripts/p07-e07-address.py .github/workflows/p07-o02-guest.yml | tee "$OUT/evidence/source-SHA256SUMS"
+          for f in scripts/p07-o02-*.sh; do bash -n "$f"; done
+          python3 -m py_compile scripts/p07-o02-*.py
+      - name: Prepare native isolated runner
+        run: |
+          set -euo pipefail
+          {
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends gcc musl-tools linux-libc-dev binutils file iproute2 ethtool util-linux python3 kmod iputils-ping
+            if [[ "$PROFILE" = networkd ]]; then
+              sudo apt-get install -y --no-install-recommends netplan.io dbus
+              netplan --version || true
+              udevadm --version
+            fi
+            sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin hy2-tap
+            id hy2-tap
+            uname -a
+            python3 -c 'import os; assert hasattr(os,"setns")'
+            dpkg-query -W gcc musl-tools linux-libc-dev iproute2 ethtool
+          } 2>&1 | tee "$OUT/evidence/setup.log"
+      - name: Build and prove exact V05 candidate identity
+        run: |
+          set -euo pipefail
+          bash scripts/p07-native-build-lp64.sh amd64 "$OUT" 2>&1 | tee "$OUT/evidence/build.log"
+          printf '%s  %s\n' "$CANDIDATE" "$OUT/dist/hy2-adapter-linux-amd64" | sha256sum -c -
+      - name: Isolated bridge, full frame and real application comparison
+        id: runtime
+        run: |
+          set -euo pipefail
+          sudo bash scripts/p07-o02-guest-run.sh "$OUT/dist/hy2-adapter-linux-amd64" "$CANDIDATE" "$PROFILE" 2>&1 | tee "$OUT/evidence/runtime.log"
+          grep -q '"event": "PASS"' "$OUT/evidence/runtime.log"
+          grep -q '"event": "O02_GUEST_VERDICT"' "$OUT/evidence/runtime.log"
+          grep '"event": "O02_GUEST_VERDICT"' "$OUT/evidence/runtime.log" | tee "$OUT/evidence/verdict.jsonl"
+      - name: Collect evidence even on failure
+        if: always()
+        run: |
+          mkdir -p "$OUT/evidence"
+          printf 'phase=%s\nprofile=%s\nruntime=%s\n' "$PHASE" "$PROFILE" '${{ steps.runtime.outcome }}' | tee "$OUT/evidence/job-verdict.txt"
+          find "$OUT" -type f ! -name DIGESTS.sha256 -print0 | sort -z | xargs -0 sha256sum > "$OUT/DIGESTS.sha256"
+      - name: Upload independent evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: p07-${{ matrix.phase }}-${{ matrix.profile }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/o02-guest/
+          if-no-files-found: error
+          retention-days: 30
